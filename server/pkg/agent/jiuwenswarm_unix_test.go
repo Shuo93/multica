@@ -38,11 +38,8 @@ func TestJiuwenSwarmACP(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := t.TempDir()
-			instructionsPath := filepath.Join(dir, "JIUWENSWARM.md")
-			hasInstructions := tt.result == "completed"
-			nativeInstructions := tt.mode == "code" || tt.mode == "code-load"
-			if hasInstructions {
-				if err := os.WriteFile(instructionsPath, []byte(brief), 0o600); err != nil {
+			for _, file := range []string{"AGENTS.md", "JIUWENSWARM.md"} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(brief), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -61,11 +58,6 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			if tt.mode == "fresh" || tt.mode == "code" {
 				opts.ResumeSessionID = ""
 				opts.ResumeExpected = false
-			}
-			var prepared *bool
-			opts.PrepareJiuwenInstructions = func(_ context.Context, native bool) error {
-				prepared = &native
-				return nil
 			}
 			b := jiuwenSwarmBackend{cfg: Config{ExecutablePath: binary, Logger: slog.Default(), Env: map[string]string{
 				"SWARM_FIXTURE": fixture, "SWARM_REQUESTS": transcript, "SWARM_MODE": tt.mode,
@@ -90,9 +82,6 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			res := <-session.Result
 			if res.Status != tt.result {
 				t.Fatalf("result = %+v", res)
-			}
-			if tt.result == "completed" && (prepared == nil || *prepared != nativeInstructions) {
-				t.Fatalf("instructions preparation = %v, expected native = %v", prepared, nativeInstructions)
 			}
 			requests, err := os.ReadFile(transcript)
 			if err != nil {
@@ -120,10 +109,6 @@ func TestJiuwenSwarmACP(t *testing.T) {
 					want := turnText
 					if tt.mode == "poc" || tt.mode == "cancel" {
 						want = continuityNotice + want
-					}
-					if hasInstructions && !nativeInstructions {
-						want = "Follow the workspace instructions in `" + instructionsPath +
-							"`. Read this exact file if its current contents are not already in context.\n\n" + want
 					}
 					if prompt := request.Params.Prompt; len(prompt) != 1 || prompt[0].Type != "text" || prompt[0].Text != want {
 						t.Errorf("session/prompt blocks = %+v, want one text block %q", prompt, want)

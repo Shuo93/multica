@@ -73,7 +73,6 @@ var agentGitExcludePatterns = []string{
 	".agent_context",
 	"CLAUDE.md",
 	"AGENTS.md",
-	"JIUWENSWARM.md",
 	".claude",
 	".opencode",
 	".codeartsdoer",

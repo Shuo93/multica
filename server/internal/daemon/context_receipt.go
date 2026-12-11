@@ -131,7 +131,6 @@ func receiptHash(content string) string {
 // launch site so the builder stays a pure function of its arguments.
 type contextReceiptInput struct {
 	Provider       string
-	ConfigProvider string
 	RuntimeVersion string
 	CustomRuntime  bool
 	Model          string
@@ -163,11 +162,7 @@ func buildContextReceipt(in contextReceiptInput) ContextReceipt {
 		MCPServers:     receiptMCPServerNames(in.MCPConfig),
 	}
 
-	configProvider := in.ConfigProvider
-	if configProvider == "" {
-		configProvider = in.Provider
-	}
-	configPath := execenv.RuntimeConfigRelPath(in.WorkDir, configProvider)
+	configPath := execenv.RuntimeConfigRelPath(in.WorkDir, in.Provider)
 	fileLoad, fileVerifiedAt := contextFileLoadState(in.Provider, in.RuntimeVersion)
 	if in.CustomRuntime {
 		// A vendor CLI probe does not establish how an arbitrary command

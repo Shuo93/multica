@@ -6,16 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
 )
 
 const jiuwenSwarmBinary = "jiuwenswarm-acp"
-
-// JiuwenSwarmInstructionsFile is the workspace file used for project memory.
-const JiuwenSwarmInstructionsFile = "JIUWENSWARM.md"
 
 const jiuwenSwarmSessionExtension = "_jiuwenswarmAcpSession"
 
@@ -224,12 +220,6 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 	if sessionID == "" {
 		return errors.New("jiuwenswarm session/new returned no session ID")
 	}
-	nativeInstructions := jiuwenSwarmSessionMetadata(setup)["projectInstructions"] == "AGENTS.md"
-	if opts.PrepareJiuwenInstructions != nil {
-		if err := opts.PrepareJiuwenInstructions(ctx, nativeInstructions); err != nil {
-			return fmt.Errorf("jiuwenswarm prepare workspace instructions: %w", err)
-		}
-	}
 	c.sessionID = sessionID
 	currentModel := extractACPCurrentModelID(setup)
 	if opts.Model != "" && opts.Model != currentModel && len(parseACPSessionNewModels(setup)) > 0 {
@@ -261,15 +251,6 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 		result.SessionID = sessionID
 	}
 	prompt = hermesTurnText(prompt, opts.ResumeExpected, method != "session/new" && sessionID == opts.ResumeSessionID, opts.ResumeContinuityNotice)
-	// Automatic project memory loading depends on Gateway mode and configuration.
-	// Reference the file without copying the brief into the ACP user message.
-	instructionsPath := filepath.Join(cwd, JiuwenSwarmInstructionsFile)
-	if !nativeInstructions {
-		if info, err := os.Stat(instructionsPath); err == nil && info.Mode().IsRegular() {
-			prompt = "Follow the workspace instructions in `" + instructionsPath +
-				"`. Read this exact file if its current contents are not already in context.\n\n" + prompt
-		}
-	}
 	streaming.Store(true)
 	sent := make(chan struct{})
 	response := make(chan error, 1)

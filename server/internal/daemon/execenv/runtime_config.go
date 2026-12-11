@@ -174,7 +174,7 @@ func formatProjectResource(r ProjectResourceForEnv) string {
 // For Oh-My-Pi (omp): writes {workDir}/AGENTS.md  (omp is a pi fork; skills discovered from .omp/skills/)
 // For Cursor:   writes {workDir}/AGENTS.md  (skills discovered natively from .cursor/skills/)
 // For Kimi:        writes {workDir}/AGENTS.md  (Kimi Code CLI reads AGENTS.md natively; skills auto-discovered from project skills dirs)
-// For JiuwenSwarm: writes {workDir}/JIUWENSWARM.md (native project memory; ACP references the file for modes that do not load it automatically)
+// For JiuwenSwarm: writes {workDir}/AGENTS.md (loaded by the native workspace instructions rail)
 // For Reasonix:    writes {workDir}/AGENTS.md  (Reasonix reads AGENTS.md and .reasonix/skills/ natively)
 // For DSH:         writes {workDir}/AGENTS.md  (DSH reads AGENTS.md and .dsh/skills/ natively)
 // For Kiro:        writes {workDir}/AGENTS.md  (Kiro CLI reads AGENTS.md natively; skills auto-discovered from project skills dirs)
@@ -184,26 +184,13 @@ func formatProjectResource(r ProjectResourceForEnv) string {
 // For Grok:        writes {workDir}/AGENTS.md  (Grok Build CLI reads AGENTS.md natively from the workdir)
 // For Qwen:        writes {workDir}/QWEN.md (Qwen Code's native context file; it also reads AGENTS.md, but QWEN.md avoids cross-runtime ambiguity)
 func InjectRuntimeConfig(workDir, provider string, ctx TaskContextForEnv) (string, error) {
-	content := RenderRuntimeConfig(provider, ctx)
-	return content, WriteRuntimeConfig(workDir, provider, content)
-}
-
-// JiuwenNativeRuntimeConfig selects the instruction filename negotiated by ACP.
-const JiuwenNativeRuntimeConfig = "jiuwenswarm-native-instructions"
-
-// RenderRuntimeConfig builds a brief before the instruction filename is known.
-func RenderRuntimeConfig(provider string, ctx TaskContextForEnv) string {
-	return buildMetaSkillContent(provider, ctx)
-}
-
-// WriteRuntimeConfig updates the Multica-managed block in a provider instruction file.
-func WriteRuntimeConfig(workDir, provider, content string) error {
+	content := buildMetaSkillContent(provider, ctx)
 	path := runtimeConfigPath(workDir, provider)
 	if path == "" {
 		// Unknown provider — skip config injection, prompt-only mode.
-		return nil
+		return content, nil
 	}
-	return writeRuntimeConfigFile(path, content)
+	return content, writeRuntimeConfigFile(path, content)
 }
 
 // runtimeConfigPath returns the absolute path to the runtime config file that
@@ -232,11 +219,7 @@ func runtimeConfigPath(workDir, provider string) string {
 		return filepath.Join(workDir, "CODEBUDDY.md")
 	case "qwen":
 		return filepath.Join(workDir, "QWEN.md")
-	case "jiuwenswarm":
-		return filepath.Join(workDir, agent.JiuwenSwarmInstructionsFile)
-	case JiuwenNativeRuntimeConfig:
-		return filepath.Join(workDir, "AGENTS.md")
-	case "codex", "copilot", "opencode", "codearts", "deveco", "openclaw", "hermes", "pi", "cursor", "kimi", "reasonix", "dsh", "kiro", "antigravity", "qoder", "qoderclicn", "traecli", "grok", "qwenpaw", "droid", "amp", "mcode", "muse", "dim", "zeroclaw", "devin", "museapp", "zcode":
+	case "jiuwenswarm", "codex", "copilot", "opencode", "codearts", "deveco", "openclaw", "hermes", "pi", "cursor", "kimi", "reasonix", "dsh", "kiro", "antigravity", "qoder", "qoderclicn", "traecli", "grok", "qwenpaw", "droid", "amp", "mcode", "muse", "dim", "zeroclaw", "devin", "museapp", "zcode":
 		return filepath.Join(workDir, "AGENTS.md")
 	default:
 		return ""
