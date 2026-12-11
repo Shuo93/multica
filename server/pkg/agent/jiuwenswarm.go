@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
 )
 
 const jiuwenSwarmBinary = "jiuwenswarm-acp"
+
+// JiuwenSwarmInstructionsFile is the workspace file used for project memory.
+const JiuwenSwarmInstructionsFile = "JIUWENSWARM.md"
 
 var jiuwenSwarmBlockedArgs = map[string]blockedArgMode{
 	"acp":       blockedStandalone,
@@ -236,8 +240,12 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 		result.SessionID = sessionID
 	}
 	prompt = hermesTurnText(prompt, opts.ResumeExpected, method != "session/new" && sessionID == opts.ResumeSessionID, opts.ResumeContinuityNotice)
-	if opts.SystemPrompt != "" {
-		prompt = opts.SystemPrompt + "\n\n---\n\n" + prompt
+	// Automatic project memory loading depends on Gateway mode and configuration.
+	// Reference the file without copying the brief into the ACP user message.
+	instructionsPath := filepath.Join(cwd, JiuwenSwarmInstructionsFile)
+	if info, err := os.Stat(instructionsPath); err == nil && info.Mode().IsRegular() {
+		prompt = "Follow the workspace instructions in `" + instructionsPath +
+			"`. Read this exact file if its current contents are not already in context.\n\n" + prompt
 	}
 	streaming.Store(true)
 	sent := make(chan struct{})

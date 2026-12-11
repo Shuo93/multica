@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,9 +14,13 @@ import (
 )
 
 func TestJiuwenSwarmACP(t *testing.T) {
+	const turnText = "Handle this turn"
+	const continuityNotice = "The prior session is unavailable.\n\n"
+	const brief = "Multica runtime brief canary"
 	tests := []struct {
 		name, mode, result string
 	}{
+		{"new session", "fresh", "completed"},
 		{"PoC playback", "poc", "completed"},
 		{"negotiated capabilities", "capable", "completed"},
 		{"persistent session load", "load", "completed"},
@@ -30,6 +35,13 @@ func TestJiuwenSwarmACP(t *testing.T) {
 				t.Fatal(err)
 			}
 			dir := t.TempDir()
+			instructionsPath := filepath.Join(dir, "JIUWENSWARM.md")
+			hasInstructions := tt.result == "completed"
+			if hasInstructions {
+				if err := os.WriteFile(instructionsPath, []byte(brief), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			transcript := filepath.Join(dir, "requests")
 			binary := filepath.Join(dir, jiuwenSwarmBinary)
 			writeTestExecutable(t, binary, []byte(jiuwenSwarmTestScript))
@@ -37,13 +49,19 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			defer cancel()
 			opts := ExecOptions{Cwd: dir, Timeout: 10 * time.Second, Model: "test-model",
 				ThinkingLevel: "high", ResumeSessionID: "swarm-test",
-				CustomArgs: []string{"acp", "--version"},
-				McpConfig:  []byte(`{"mcpServers":{"local":{"command":"echo"},"remote":{"type":"http","url":"https://example.test/mcp"}}}`),
+				ResumeExpected: true, ResumeContinuityNotice: continuityNotice,
+				SystemPrompt: brief,
+				CustomArgs:   []string{"acp", "--version"},
+				McpConfig:    []byte(`{"mcpServers":{"local":{"command":"echo"},"remote":{"type":"http","url":"https://example.test/mcp"}}}`),
+			}
+			if tt.mode == "fresh" {
+				opts.ResumeSessionID = ""
+				opts.ResumeExpected = false
 			}
 			b := jiuwenSwarmBackend{cfg: Config{ExecutablePath: binary, Logger: slog.Default(), Env: map[string]string{
 				"SWARM_FIXTURE": fixture, "SWARM_REQUESTS": transcript, "SWARM_MODE": tt.mode,
 			}}}
-			session, err := b.Execute(ctx, "test", opts)
+			session, err := b.Execute(ctx, turnText, opts)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,8 +86,46 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			promptCount := 0
+			for _, line := range strings.Split(strings.TrimSpace(string(requests)), "\n") {
+				var request struct {
+					Method string
+					Params struct {
+						Cwd    string
+						Prompt []struct{ Type, Text string }
+					}
+				}
+				if err := json.Unmarshal([]byte(line), &request); err != nil {
+					t.Fatalf("invalid ACP request %q: %v", line, err)
+				}
+				switch request.Method {
+				case "session/new", "session/load", "session/resume":
+					if request.Params.Cwd != dir {
+						t.Errorf("%s cwd = %q, want %q", request.Method, request.Params.Cwd, dir)
+					}
+				case "session/prompt":
+					promptCount++
+					want := turnText
+					if tt.mode == "poc" || tt.mode == "cancel" {
+						want = continuityNotice + want
+					}
+					if hasInstructions {
+						want = "Follow the workspace instructions in `" + instructionsPath +
+							"`. Read this exact file if its current contents are not already in context.\n\n" + want
+					}
+					if prompt := request.Params.Prompt; len(prompt) != 1 || prompt[0].Type != "text" || prompt[0].Text != want {
+						t.Errorf("session/prompt blocks = %+v, want one text block %q", prompt, want)
+					}
+				}
+			}
+			if tt.result != "failed" && promptCount != 1 {
+				t.Errorf("session/prompt count = %d, want 1", promptCount)
+			}
 			var want, absent []string
 			switch tt.mode {
+			case "fresh":
+				want = []string{"session/new"}
+				absent = []string{"session/resume", "session/load"}
 			case "poc":
 				if !toolUse || !toolResult || res.Output != "done" || res.SessionID != "" {
 					t.Fatalf("replay result = %+v, tool use = %v, tool result = %v", res, toolUse, toolResult)

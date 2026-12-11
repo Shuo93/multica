@@ -153,6 +153,8 @@ Install a supported Node.js release (`>=22.19 <23` or `>=24 <27`) and run `npm i
 
 Install JiuwenSwarm with ACP support and confirm that `jiuwenswarm-acp --version` prints a version. Start the JiuwenSwarm Gateway and set `GATEWAY_URL` in the daemon environment. Put `jiuwenswarm-acp` on `PATH` or set `MULTICA_JIUWENSWARM_PATH` to its executable path.
 
+JiuwenSwarm must be able to read the Multica task working directory. Multica puts the runtime brief in `JIUWENSWARM.md` there and references that file in ACP turns.
+
 </Accordion>
 
 <Accordion title="Muse Code" id="muse-code">
