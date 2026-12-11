@@ -88,6 +88,10 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/auth/callback}
+      # GitCode OAuth login (optional). Each login request carries its own
+      # callback URL; there is no server-side default.
+      GITCODE_CLIENT_ID: ${GITCODE_CLIENT_ID:-}
+      GITCODE_CLIENT_SECRET: ${GITCODE_CLIENT_SECRET:-}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_REGION: ${S3_REGION:-us-west-2}
       AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-}
