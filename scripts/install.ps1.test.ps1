@@ -22,6 +22,10 @@ $RepoRoot = Split-Path (Split-Path $PSCommandPath -Parent) -Parent
 $InstallerPath = Join-Path $RepoRoot "scripts/install.ps1"
 $PowerShellPath = (Get-Process -Id $PID).Path
 
+# The installer downloads CLI releases from the repository this names; the
+# child processes below inherit it.
+$env:MULTICA_RELEASE_REPO = "owner/repo"
+
 # install.ps1 resolves its default install directory from USERPROFILE at load
 # time. Provide one so these tests also run on a non-Windows agent.
 if (-not $env:USERPROFILE) { $env:USERPROFILE = [System.IO.Path]::GetTempPath() }
@@ -74,7 +78,23 @@ foreach ($required in @(
 }
 
 # ---------------------------------------------------------------------------
-# 2. Get-ComposePublishedPort parses what `docker compose port` returns
+# 2. Without MULTICA_RELEASE_REPO the installer prints its usage and exits 2
+# ---------------------------------------------------------------------------
+$previousReleaseRepo = $env:MULTICA_RELEASE_REPO
+Remove-Item Env:MULTICA_RELEASE_REPO
+try {
+    $usageOutput = & $PowerShellPath -NoProfile -File $InstallerPath 2>&1
+    $usageExit = $LASTEXITCODE
+} finally {
+    $env:MULTICA_RELEASE_REPO = $previousReleaseRepo
+}
+if ($usageExit -ne 2 -or ($usageOutput | Out-String) -notmatch "MULTICA_RELEASE_REPO") {
+    Write-Host $usageOutput
+    Fail-Test "install.ps1 without MULTICA_RELEASE_REPO: expected exit 2 with the usage, got exit $usageExit"
+}
+
+# ---------------------------------------------------------------------------
+# 3. Get-ComposePublishedPort parses what `docker compose port` returns
 # ---------------------------------------------------------------------------
 $definitions = Get-InstallerDefinitions
 
@@ -115,7 +135,7 @@ if ($null -ne $failureResult) {
 }
 
 # ---------------------------------------------------------------------------
-# 3. End to end: the probed URL and the printed URLs are the published ports
+# 4. End to end: the probed URL and the printed URLs are the published ports
 # ---------------------------------------------------------------------------
 $cases = @(
     @{ Label = "defaults"; Env = @{}; Mutation = $null; Backend = "8080"; Frontend = "3000" }
@@ -348,7 +368,7 @@ foreach ($case in $cases) {
 }
 
 # ---------------------------------------------------------------------------
-# 4. A host port that is already taken stops the installer before anything is
+# 5. A host port that is already taken stops the installer before anything is
 #    pulled or started, with a fix the user can act on (#883). The port comes
 #    from Compose's own resolution, so an ambient override is what gets checked.
 # ---------------------------------------------------------------------------

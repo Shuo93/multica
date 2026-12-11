@@ -27,8 +27,9 @@ type AppConfig struct {
 	// Public auth config consumed by the web app at runtime so self-hosted
 	// deployments do not need to rebuild the frontend image when operators
 	// toggle signup or wire Google OAuth.
-	AllowSignup    bool   `json:"allow_signup"`
-	GoogleClientID string `json:"google_client_id,omitempty"`
+	AllowSignup     bool   `json:"allow_signup"`
+	GoogleClientID  string `json:"google_client_id,omitempty"`
+	GitcodeClientID string `json:"gitcode_client_id,omitempty"`
 	// WorkspaceCreationDisabled mirrors the server-side
 	// DISABLE_WORKSPACE_CREATION env var so the UI can hide every
 	// "Create workspace" affordance on self-hosted instances. Omitted
@@ -121,6 +122,11 @@ type AppConfig struct {
 	// which is continuously deployed so its users can't act on the version —
 	// and empty for dev builds that aren't stamped via -X main.version.
 	ServerVersion string `json:"server_version,omitempty"`
+
+	// ReleaseRepo is the "owner/repo" GitHub repository the web UI's CLI
+	// install commands, download page, update notice and `multica update`
+	// read releases from (MULTICA_RELEASE_REPO).
+	ReleaseRepo string `json:"release_repo,omitempty"`
 }
 
 // GetConfig is mounted on the public (unauthenticated) route group because
@@ -139,7 +145,9 @@ func (h *Handler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		IssueBatchOpsSupported:             true,
 		AllowSignup:                        os.Getenv("ALLOW_SIGNUP") != "false",
 		GoogleClientID:                     os.Getenv("GOOGLE_CLIENT_ID"),
+		GitcodeClientID:                    os.Getenv("GITCODE_CLIENT_ID"),
 		WorkspaceCreationDisabled:          os.Getenv("DISABLE_WORKSPACE_CREATION") == "true",
+		ReleaseRepo:                        strings.TrimSpace(os.Getenv("MULTICA_RELEASE_REPO")),
 	}
 	if h.Storage != nil {
 		config.CdnDomain = h.Storage.CdnDomain()
