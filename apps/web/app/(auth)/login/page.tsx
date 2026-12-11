@@ -27,7 +27,6 @@ import { Button } from "@multica/ui/components/ui/button";
 import { Loader2 } from "@multica/ui/icons";
 import { CliCallbackError } from "@/features/auth/cli-callback-error";
 import { setLoggedInCookie } from "@/features/auth/auth-cookie";
-import Link from "next/link";
 import { LoginPage, validateCliCallback } from "@multica/views/auth";
 import { useT } from "@multica/views/i18n";
 
@@ -62,6 +61,7 @@ function LoginPageContent() {
   const qc = useQueryClient();
   const { t } = useT("auth");
   const googleClientId = useConfigStore((state) => state.googleClientId);
+  const gitcodeClientId = useConfigStore((state) => state.gitcodeClientId);
   const user = useAuthStore((s) => s.user);
   const isLoading = useAuthStore((s) => s.isLoading);
   const searchParams = useSearchParams();
@@ -151,21 +151,23 @@ function LoginPageContent() {
     router.push(await resolveLoggedInDestination(qc, onboarded, list));
   };
 
-  // Build Google OAuth state: encode platform, next URL, and CLI callback
-  // params so the callback can redirect to the right place after login.
-  // CLI callback/state must survive the Google OAuth round-trip so the
-  // post-login callback page can redirect the JWT back to the CLI's local
-  // HTTP listener (critical for headless / WSL2 environments).
-  const googleState = [
+  // Build the OAuth state parts: platform, next URL, and CLI callback params
+  // so the callback can redirect to the right place after login. CLI
+  // callback/state must survive the OAuth round-trip so the post-login
+  // callback page can redirect the JWT back to the CLI's local HTTP
+  // listener (critical for headless / WSL2 environments).
+  const oauthStateParts = [
     platform === "desktop" ? "platform:desktop" : "",
     nextUrl ? `next:${nextUrl}` : "",
     cliCallbackRaw && validateCliCallback(cliCallbackRaw)
       ? `cli_callback:${encodeURIComponent(cliCallbackRaw)}`
       : "",
     cliState ? `cli_state:${encodeURIComponent(cliState)}` : "",
-  ]
-    .filter(Boolean)
-    .join(",") || undefined;
+  ].filter(Boolean);
+  const googleState = oauthStateParts.join(",") || undefined;
+  // The shared /auth/callback page tells providers apart by this marker, so
+  // GitCode logins always carry it even when every other part is empty.
+  const gitcodeState = [...oauthStateParts, "provider:gitcode"].join(",");
 
   if (invalidCliCallback) return <CliCallbackError />;
 
@@ -231,23 +233,21 @@ function LoginPageContent() {
             }
           : undefined
       }
+      gitcode={
+        gitcodeClientId
+          ? {
+              clientId: gitcodeClientId,
+              redirectUri: `${window.location.origin}/auth/callback`,
+              state: gitcodeState,
+            }
+          : undefined
+      }
       cliCallback={
         cliCallbackRaw && validateCliCallback(cliCallbackRaw)
           ? { url: cliCallbackRaw, state: cliState }
           : undefined
       }
       onTokenObtained={setLoggedInCookie}
-      extra={
-        <span className="text-caption text-muted-foreground">
-          {t(($) => $.web.prefer_desktop)}{" "}
-          <Link
-            href="/download"
-            className="font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground/70"
-          >
-            {t(($) => $.web.download)}
-          </Link>
-        </span>
-      }
     />
   );
 }

@@ -757,6 +757,215 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type GitcodeLoginRequest struct {
+	Code        string `json:"code"`
+	RedirectURI string `json:"redirect_uri"`
+}
+
+type gitcodeTokenResponse struct {
+	AccessToken string `json:"access_token"`
+}
+
+type gitcodeUserInfo struct {
+	Login     string `json:"login"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+const gitcodeLoginCodeAccountWithoutEmail = "gitcode_account_no_email"
+
+// GitcodeLogin exchanges a GitCode OAuth authorization code for a Multica
+// session. The code-for-token call follows GitCode's wire format: grant_type,
+// code and client_id ride the query string while client_secret stays in the
+// form body, out of server access logs.
+func (h *Handler) GitcodeLogin(w http.ResponseWriter, r *http.Request) {
+	var req GitcodeLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if req.Code == "" {
+		writeError(w, http.StatusBadRequest, "code is required")
+		return
+	}
+
+	if req.RedirectURI == "" {
+		writeError(w, http.StatusBadRequest, "redirect_uri is required")
+		return
+	}
+
+	clientID := os.Getenv("GITCODE_CLIENT_ID")
+	clientSecret := os.Getenv("GITCODE_CLIENT_SECRET")
+	if clientID == "" || clientSecret == "" {
+		writeFeatureDisabled(w, "gitcode_login_not_configured", "GitCode login is not configured")
+		return
+	}
+
+	tokenURL := "https://gitcode.com/oauth/token?" + url.Values{
+		"grant_type": {"authorization_code"},
+		"code":       {req.Code},
+		"client_id":  {clientID},
+	}.Encode()
+	tokenResp, err := h.googleHTTPClient().PostForm(tokenURL, url.Values{
+		"client_secret": {clientSecret},
+	})
+	if err != nil {
+		slog.Error("gitcode oauth token exchange failed", "error", err)
+		writeError(w, http.StatusBadGateway, "failed to exchange code with GitCode")
+		return
+	}
+	defer tokenResp.Body.Close()
+
+	tokenBody, err := io.ReadAll(tokenResp.Body)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "failed to read GitCode token response")
+		return
+	}
+
+	if tokenResp.StatusCode != http.StatusOK {
+		slog.Error("gitcode oauth token exchange returned error", "status", tokenResp.StatusCode, "body", string(tokenBody))
+		var tokenErr struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(tokenBody, &tokenErr); err == nil &&
+			tokenResp.StatusCode == http.StatusBadRequest && tokenErr.Error == "invalid_grant" {
+			writeErrorCode(w, http.StatusBadRequest, googleLoginCodeInvalidOAuthCode, "failed to exchange code with GitCode")
+			return
+		}
+		writeError(w, http.StatusBadGateway, "failed to exchange code with GitCode")
+		return
+	}
+
+	var gToken gitcodeTokenResponse
+	if err := json.Unmarshal(tokenBody, &gToken); err != nil {
+		writeError(w, http.StatusBadGateway, "failed to parse GitCode token response")
+		return
+	}
+	if strings.TrimSpace(gToken.AccessToken) == "" {
+		slog.Error("gitcode oauth token response has no access token")
+		writeError(w, http.StatusBadGateway, "invalid GitCode token response")
+		return
+	}
+
+	userInfoReq, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "https://api.gitcode.com/api/v5/user", nil)
+	if err != nil {
+		slog.Error("failed to create gitcode userinfo request", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	userInfoReq.Header.Set("Authorization", "Bearer "+gToken.AccessToken)
+
+	userInfoResp, err := h.googleHTTPClient().Do(userInfoReq)
+	if err != nil {
+		slog.Error("gitcode userinfo fetch failed", "error", err)
+		writeError(w, http.StatusBadGateway, "failed to fetch user info from GitCode")
+		return
+	}
+	defer userInfoResp.Body.Close()
+
+	if userInfoResp.StatusCode != http.StatusOK {
+		body, readErr := io.ReadAll(io.LimitReader(userInfoResp.Body, 4096))
+		if readErr != nil {
+			slog.Error("gitcode userinfo error response could not be read", "status", userInfoResp.StatusCode, "error", readErr)
+		} else {
+			slog.Error("gitcode userinfo returned error", "status", userInfoResp.StatusCode, "body", string(body))
+		}
+		writeError(w, http.StatusBadGateway, "failed to fetch user info from GitCode")
+		return
+	}
+
+	var gUser *gitcodeUserInfo
+	if err := json.NewDecoder(userInfoResp.Body).Decode(&gUser); err != nil {
+		writeError(w, http.StatusBadGateway, "failed to parse GitCode user info")
+		return
+	}
+	if gUser == nil {
+		writeError(w, http.StatusBadGateway, "invalid GitCode user info")
+		return
+	}
+
+	email := strings.ToLower(strings.TrimSpace(gUser.Email))
+	if email == "" {
+		writeErrorCode(w, http.StatusBadRequest, gitcodeLoginCodeAccountWithoutEmail,
+			"GitCode account has no public email; set one in GitCode settings and sign in again")
+		return
+	}
+
+	if auth.IsTemporarilyDisabledUserEmail(email) {
+		writeErrorCode(w, http.StatusForbidden, googleLoginCodeAccountDisabled, auth.TemporarilyDisabledUserError)
+		return
+	}
+
+	user, isNew, err := h.findOrCreateUser(r.Context(), email)
+	if err != nil {
+		if writeGoogleLoginActionableError(w, err) {
+			return
+		}
+		slog.Warn("login user lookup or creation failed", append(logger.RequestAttrs(r), "error", err, "email", email)...)
+		writeError(w, http.StatusInternalServerError, "failed to create user")
+		return
+	}
+	if isNew {
+		evt := analytics.Signup(uuidToString(user.ID), user.Email, signupSourceFromRequest(r))
+		evt.Properties["auth_method"] = "gitcode"
+		obsmetrics.RecordEvent(h.Analytics, h.Metrics, evt)
+	}
+
+	needsUpdate := false
+	newName := user.Name
+	newAvatar := user.AvatarUrl
+	profileName := gUser.Name
+	if profileName == "" {
+		profileName = gUser.Login
+	}
+	if profileName != "" && user.Name == strings.Split(email, "@")[0] {
+		newName = profileName
+		needsUpdate = true
+	}
+	if gUser.AvatarURL != "" && !user.AvatarUrl.Valid {
+		newAvatar = pgtype.Text{String: gUser.AvatarURL, Valid: true}
+		needsUpdate = true
+	}
+	if needsUpdate {
+		updated, err := h.Queries.UpdateUser(r.Context(), db.UpdateUserParams{
+			ID:        user.ID,
+			Name:      newName,
+			AvatarUrl: newAvatar,
+		})
+		if err == nil {
+			user = updated
+		}
+	}
+
+	tokenString, err := h.issueJWT(user)
+	if err != nil {
+		if writeGoogleLoginActionableError(w, err) {
+			return
+		}
+		slog.Warn("gitcode login failed", append(logger.RequestAttrs(r), "error", err, "email", email)...)
+		writeError(w, http.StatusInternalServerError, "failed to generate token")
+		return
+	}
+
+	if err := auth.SetAuthCookies(w, tokenString); err != nil {
+		slog.Warn("failed to set auth cookies", "error", err)
+	}
+
+	if h.CFSigner != nil {
+		for _, cookie := range h.CFSigner.SignedCookies(time.Now().Add(72 * time.Hour)) {
+			http.SetCookie(w, cookie)
+		}
+	}
+
+	slog.Info("user logged in via gitcode", append(logger.RequestAttrs(r), "user_id", uuidToString(user.ID), "email", user.Email)...)
+	writeJSON(w, http.StatusOK, LoginResponse{
+		Token: tokenString,
+		User:  h.userToResponse(user),
+	})
+}
+
 // IssueCliToken returns a fresh JWT for the authenticated user.
 // This allows cookie-authenticated browser sessions to obtain a bearer token
 // that can be handed off to the CLI via the cli_callback redirect.

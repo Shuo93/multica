@@ -34,6 +34,14 @@ interface GoogleAuthConfig {
   state?: string;
 }
 
+interface GitcodeAuthConfig {
+  clientId: string;
+  redirectUri: string;
+  /** Opaque state passed through GitCode OAuth; carries the provider marker
+   * so the shared /auth/callback page knows which login endpoint to use. */
+  state?: string;
+}
+
 interface CliCallbackConfig {
   /** Validated localhost callback URL */
   url: string;
@@ -49,6 +57,8 @@ interface LoginPageProps {
   onSuccess: () => void;
   /** Google OAuth config. Omit to disable Google login. */
   google?: GoogleAuthConfig;
+  /** GitCode OAuth config. Omit to disable GitCode login. */
+  gitcode?: GitcodeAuthConfig;
   /** CLI callback config for authorizing CLI tools. */
   cliCallback?: CliCallbackConfig;
   /** Called after a token is obtained (e.g. to set cookies). */
@@ -97,6 +107,7 @@ export function LoginPage({
   logo,
   onSuccess,
   google,
+  gitcode,
   cliCallback,
   onTokenObtained,
   onGoogleLogin,
@@ -293,6 +304,22 @@ export function LoginPage({
     window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
   };
 
+  const handleGitcodeLogin = () => {
+    if (!gitcode) return;
+    const params = new URLSearchParams({
+      client_id: gitcode.clientId,
+      redirect_uri: gitcode.redirectUri,
+      response_type: "code",
+      // GitCode's authorize UI speaks "user_info"-style scope keys, not the
+      // all_* flags its API docs enumerate; user_info is the minimal one
+      // that covers the profile read login needs.
+      scope: "user_info",
+    });
+    if (gitcode.state) params.set("state", gitcode.state);
+    // eslint-disable-next-line no-restricted-syntax -- web OAuth redirect
+    window.location.href = `https://gitcode.com/oauth/authorize?${params}`;
+  };
+
   // CLI confirm step
 
   if (step === "cli_confirm" && existingUser) {
@@ -485,6 +512,18 @@ export function LoginPage({
                 />
               </svg>
               {t(($) => $.signin.google)}
+            </Button>
+          )}
+          {gitcode && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              size="lg"
+              onClick={handleGitcodeLogin}
+              disabled={loading}
+            >
+              {t(($) => $.signin.gitcode)}
             </Button>
           )}
           {extra && <div className="w-full pt-1 text-center">{extra}</div>}

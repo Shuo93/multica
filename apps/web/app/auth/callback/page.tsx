@@ -30,6 +30,7 @@ function CallbackContent() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const loginWithGoogle = useAuthStore((s) => s.loginWithGoogle);
+  const loginWithGitcode = useAuthStore((s) => s.loginWithGitcode);
   const [error, setError] = useState<CallbackError | null>(null);
   const [desktopToken, setDesktopToken] = useState<string | null>(null);
 
@@ -84,33 +85,39 @@ function CallbackContent() {
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 
+    // The GitCode button packs a provider marker into the OAuth state; its
+    // absence means the round-trip came from Google (or an older client).
+    const isGitcode = stateParts.includes("provider:gitcode");
+    const exchangeCode = (code: string, uri: string) =>
+      isGitcode ? api.gitcodeLogin(code, uri) : api.googleLogin(code, uri);
+    const loginWithProvider = (code: string, uri: string) =>
+      isGitcode ? loginWithGitcode(code, uri) : loginWithGoogle(code, uri);
+
     if (cliCallback) {
-      // CLI login flow: exchange the Google code for a JWT, then redirect the
+      // CLI login flow: exchange the OAuth code for a JWT, then redirect the
       // token back to the CLI's local HTTP listener (e.g. WSL2 host).
-      api
-        .googleLogin(code, redirectUri)
+      exchangeCode(code, redirectUri)
         .then(({ token }) => {
           redirectToCliCallback(cliCallback, token, cliState);
         })
         .catch((err) => {
-          authLogger.error("CLI Google OAuth callback failed", err);
+          authLogger.error("CLI OAuth callback failed", err);
           setError(callbackErrorFrom(err));
         });
     } else if (isDesktop) {
       // Desktop flow: exchange code for token, then redirect via deep link
-      api
-        .googleLogin(code, redirectUri)
+      exchangeCode(code, redirectUri)
         .then(({ token }) => {
           setDesktopToken(token);
           window.location.href = `multica://auth/callback?token=${encodeURIComponent(token)}`;
         })
         .catch((err) => {
-          authLogger.error("Desktop Google OAuth callback failed", err);
+          authLogger.error("Desktop OAuth callback failed", err);
           setError(callbackErrorFrom(err));
         });
     } else {
       // Normal web flow
-      loginWithGoogle(code, redirectUri)
+      loginWithProvider(code, redirectUri)
         .then(async (loggedInUser) => {
           const wsList = await api.listWorkspaces();
           qc.setQueryData(workspaceKeys.list(), wsList);
@@ -160,7 +167,7 @@ function CallbackContent() {
           setError(callbackErrorFrom(err));
         });
     }
-  }, [searchParams, loginWithGoogle, router, qc]);
+  }, [searchParams, loginWithGoogle, loginWithGitcode, router, qc]);
 
   const errorDescription = (() => {
     if (!error) return null;
@@ -183,6 +190,8 @@ function CallbackContent() {
         return t(($) => $.web.callback.email_not_allowed);
       case "google_account_no_email":
         return t(($) => $.web.callback.google_account_no_email);
+      case "gitcode_account_no_email":
+        return t(($) => $.web.callback.gitcode_account_no_email);
       case "oauth_code_invalid":
         return t(($) => $.web.callback.oauth_code_invalid);
     }
