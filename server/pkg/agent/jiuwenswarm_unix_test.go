@@ -256,3 +256,39 @@ while IFS= read -r req; do
   esac
 done
 `
+
+func TestJiuwenSwarmHealthProbeOnlyInitializes(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, jiuwenSwarmBinary)
+	writeTestExecutable(t, binary, []byte(jiuwenSwarmTestScript))
+	fixture, err := filepath.Abs("testdata/jiuwenswarm/poc.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(dir, "probe-requests")
+	t.Setenv("SWARM_FIXTURE", fixture)
+	t.Setenv("SWARM_REQUESTS", transcript)
+	t.Setenv("SWARM_MODE", "poc")
+	command := NewCommand(binary, nil)
+	if unreachable, err := ProbeJiuwenSwarm(context.Background(), command); unreachable || err != nil {
+		t.Fatalf("healthy probe = %v, %v", unreachable, err)
+	}
+	t.Setenv("SWARM_MODE", "offline")
+	if unreachable, err := ProbeJiuwenSwarm(context.Background(), command); !unreachable || err == nil {
+		t.Fatalf("unreachable probe = %v, %v", unreachable, err)
+	}
+	requests, err := os.ReadFile(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(requests)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("requests = %q, want one initialize per probe", lines)
+	}
+	for _, line := range lines {
+		var request struct{ Method string }
+		if err := json.Unmarshal([]byte(line), &request); err != nil || request.Method != "initialize" {
+			t.Fatalf("probe sent %q (decode error %v)", line, err)
+		}
+	}
+}

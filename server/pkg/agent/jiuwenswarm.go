@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -26,6 +27,23 @@ func jiuwenSwarmSessionMetadata(raw json.RawMessage) map[string]any {
 var jiuwenSwarmBlockedArgs = map[string]blockedArgMode{
 	"acp":       blockedStandalone,
 	"--version": blockedStandalone,
+}
+
+// ProbeJiuwenSwarm performs the ACP handshake without creating a session.
+// unreachable distinguishes the native bridge's explicit Gateway failure from
+// a timeout or an unexpected wrapper failure.
+func ProbeJiuwenSwarm(ctx context.Context, command Command) (unreachable bool, err error) {
+	stderr := newStderrTail(io.Discard, 4096)
+	_, err = discoverACPModels(ctx, command, acpDiscoveryProvider{
+		defaultBin:     jiuwenSwarmBinary,
+		clientName:     "multica-runtime-health",
+		standaloneACP:  true,
+		strictErrors:   true,
+		initializeOnly: true,
+		probeStderr:    stderr,
+		timeout:        5 * time.Second,
+	})
+	return err != nil && strings.Contains(stderr.Tail(), "JiuwenSwarm Gateway unreachable:"), err
 }
 
 type jiuwenSwarmBackend struct {
