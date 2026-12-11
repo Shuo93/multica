@@ -8930,6 +8930,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 	// this pass Finalize would auto-commit the sidecars Prepare just wrote and
 	// deliver a branch whose only content is Multica's own runtime files — or,
 	// in place, leave them behind in the user's tree.
+	runtimeConfigProvider := provider
 	if env.LocalDirectory || env.LocalWorktree != nil {
 		defer func() {
 			if err := env.LocalWorktree.RestoreRuntimeConfigTracking(); err != nil {
@@ -8941,7 +8942,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 				return // Preserve files that an unconfirmed process may still use.
 			}
 			var cleanupErr error
-			if cerr := execenv.CleanupRuntimeConfig(env.WorkDir, provider); cerr != nil {
+			if cerr := execenv.CleanupRuntimeConfig(env.WorkDir, runtimeConfigProvider); cerr != nil {
 				cleanupErr = cerr
 				d.logger.Warn("execenv: cleanup runtime config failed", "error", cerr)
 			}
@@ -9069,12 +9070,18 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 
 	// Build the runtime brief and inject it into the provider-specific
 	// instruction file when supported.
-	runtimeBrief, err := execenv.InjectRuntimeConfig(env.WorkDir, provider, taskCtx)
-	runtimeBriefWritten := err == nil
-	if err != nil {
-		d.logger.Warn("execenv: inject runtime config failed (non-fatal)", "error", err)
+	prepareRuntimeBrief := func() (string, bool, error) {
+		if provider == "jiuwenswarm" {
+			return execenv.RenderRuntimeConfig(provider, taskCtx), false, nil
+		}
+		brief, err := execenv.InjectRuntimeConfig(env.WorkDir, provider, taskCtx)
+		return brief, err == nil, err
 	}
-	if env.LocalWorktree != nil {
+	runtimeBrief, runtimeBriefWritten, briefErr := prepareRuntimeBrief()
+	if briefErr != nil {
+		d.logger.Warn("execenv: inject runtime config failed (non-fatal)", "error", briefErr)
+	}
+	if provider != "jiuwenswarm" && env.LocalWorktree != nil {
 		if err := env.LocalWorktree.ProtectRuntimeConfig(provider); err != nil {
 			return TaskResult{}, fmt.Errorf("protect worktree runtime config: %w", err)
 		}
@@ -9484,6 +9491,35 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		ExistingInstructions: execenv.ExistingRuntimeConfigContent(env.WorkDir, provider),
 	}
 	d.reportContextReceipt(ctx, task.ID, buildContextReceipt(receiptInput), taskLog)
+	if provider == "jiuwenswarm" {
+		execOpts.PrepareJiuwenInstructions = func(setupCtx context.Context, native bool) error {
+			selected := provider
+			if native {
+				selected = execenv.JiuwenNativeRuntimeConfig
+			}
+			if selected != runtimeConfigProvider {
+				if err := env.LocalWorktree.RestoreRuntimeConfigTracking(); err != nil {
+					return err
+				}
+				if err := execenv.CleanupRuntimeConfig(env.WorkDir, runtimeConfigProvider); err != nil {
+					return err
+				}
+				runtimeConfigProvider = selected
+			}
+			if err := execenv.WriteRuntimeConfig(env.WorkDir, selected, runtimeBrief); err != nil {
+				return err
+			}
+			if err := env.LocalWorktree.ProtectRuntimeConfig(selected); err != nil {
+				return err
+			}
+			receiptInput.ConfigProvider = selected
+			receiptInput.BriefWritten = true
+			runtimeBriefWritten = true
+			receiptInput.ExistingInstructions = execenv.ExistingRuntimeConfigContent(env.WorkDir, selected)
+			d.reportContextReceipt(setupCtx, task.ID, buildContextReceipt(receiptInput), taskLog)
+			return nil
+		}
+	}
 
 	// Shared across the resume-retry below so the retry's transcript rows
 	// keep ascending seq values for the same task.
@@ -9573,13 +9609,12 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		task.PriorSessionResumeUnavailable = true
 		execOpts.ResumeContinuityNotice = ""
 		taskCtx.PriorSessionResumed = false
-		runtimeBriefWritten = false
-		freshBrief, briefErr := execenv.InjectRuntimeConfig(env.WorkDir, provider, taskCtx)
+		freshBrief, written, briefErr := prepareRuntimeBrief()
+		runtimeBriefWritten = written
 		if briefErr != nil {
 			taskLog.Warn("execenv: re-inject cold runtime config for fresh retry failed (non-fatal)", "error", briefErr)
 		} else {
 			runtimeBrief = freshBrief
-			runtimeBriefWritten = true
 			if providerNeedsInlineSystemPrompt(provider) {
 				execOpts.SystemPrompt = runtimeBrief
 			}
@@ -9599,7 +9634,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		receiptInput.FreshRetry = true
 		receiptInput.TaskCtx = taskCtx
 		receiptInput.Skills = env.SkillReceipts(provider, taskCtx.AgentSkills)
-		receiptInput.ExistingInstructions = execenv.ExistingRuntimeConfigContent(env.WorkDir, provider)
+		receiptInput.ExistingInstructions = execenv.ExistingRuntimeConfigContent(env.WorkDir, runtimeConfigProvider)
 		d.reportContextReceipt(ctx, task.ID, buildContextReceipt(receiptInput), taskLog)
 
 		retryResult, retryTools, retryErr := d.executeAndDrain(ctx, backend, freshPrompt, withPriorTaskUsage(execOpts, firstUsage), taskLog, task.ID, env.CodexHome, &msgSeq)

@@ -42,7 +42,9 @@ type ExecOptions struct {
 	//
 	// A backend must therefore NOT assume this is populated, and adding a new
 	// backend that only reads SystemPrompt will silently receive nothing.
-	SystemPrompt              string
+	SystemPrompt string
+	// PrepareJiuwenInstructions selects the brief file after ACP session negotiation.
+	PrepareJiuwenInstructions func(context.Context, bool) error
 	ThreadName                string
 	MaxTurns                  int
 	Timeout                   time.Duration

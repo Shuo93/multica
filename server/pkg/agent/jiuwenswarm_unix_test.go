@@ -21,6 +21,9 @@ func TestJiuwenSwarmACP(t *testing.T) {
 		name, mode, result string
 	}{
 		{"new session", "fresh", "completed"},
+		{"new Code session", "code", "completed"},
+		{"load existing Code session", "code-load", "completed"},
+		{"load existing Work session", "work-load", "completed"},
 		{"PoC playback", "poc", "completed"},
 		{"negotiated capabilities", "capable", "completed"},
 		{"persistent session load", "load", "completed"},
@@ -37,6 +40,7 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			dir := t.TempDir()
 			instructionsPath := filepath.Join(dir, "JIUWENSWARM.md")
 			hasInstructions := tt.result == "completed"
+			nativeInstructions := tt.mode == "code" || tt.mode == "code-load"
 			if hasInstructions {
 				if err := os.WriteFile(instructionsPath, []byte(brief), 0o600); err != nil {
 					t.Fatal(err)
@@ -54,9 +58,14 @@ func TestJiuwenSwarmACP(t *testing.T) {
 				CustomArgs:   []string{"acp", "--version"},
 				McpConfig:    []byte(`{"mcpServers":{"local":{"command":"echo"},"remote":{"type":"http","url":"https://example.test/mcp"}}}`),
 			}
-			if tt.mode == "fresh" {
+			if tt.mode == "fresh" || tt.mode == "code" {
 				opts.ResumeSessionID = ""
 				opts.ResumeExpected = false
+			}
+			var prepared *bool
+			opts.PrepareJiuwenInstructions = func(_ context.Context, native bool) error {
+				prepared = &native
+				return nil
 			}
 			b := jiuwenSwarmBackend{cfg: Config{ExecutablePath: binary, Logger: slog.Default(), Env: map[string]string{
 				"SWARM_FIXTURE": fixture, "SWARM_REQUESTS": transcript, "SWARM_MODE": tt.mode,
@@ -81,6 +90,9 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			res := <-session.Result
 			if res.Status != tt.result {
 				t.Fatalf("result = %+v", res)
+			}
+			if tt.result == "completed" && (prepared == nil || *prepared != nativeInstructions) {
+				t.Fatalf("instructions preparation = %v, expected native = %v", prepared, nativeInstructions)
 			}
 			requests, err := os.ReadFile(transcript)
 			if err != nil {
@@ -109,7 +121,7 @@ func TestJiuwenSwarmACP(t *testing.T) {
 					if tt.mode == "poc" || tt.mode == "cancel" {
 						want = continuityNotice + want
 					}
-					if hasInstructions {
+					if hasInstructions && !nativeInstructions {
 						want = "Follow the workspace instructions in `" + instructionsPath +
 							"`. Read this exact file if its current contents are not already in context.\n\n" + want
 					}
@@ -125,7 +137,13 @@ func TestJiuwenSwarmACP(t *testing.T) {
 			switch tt.mode {
 			case "fresh":
 				want = []string{"session/new"}
+				absent = []string{"session/resume", "session/load", `"workMode"`}
+			case "code":
+				want = []string{"session/new", `"workMode":"code"`}
 				absent = []string{"session/resume", "session/load"}
+			case "code-load", "work-load":
+				want = []string{"session/load"}
+				absent = []string{"session/new", "session/resume", `"workMode"`}
 			case "poc":
 				if !toolUse || !toolResult || res.Output != "done" || res.SessionID != "" {
 					t.Fatalf("replay result = %+v, tool use = %v, tool result = %v", res, toolUse, toolResult)
@@ -214,6 +232,7 @@ const jiuwenSwarmTestScript = `#!/bin/sh
 emit() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$1" "$2"; }
 models='{"sessionId":"swarm-test","models":{"currentModelId":"default","availableModels":[{"modelId":"default","name":"Default"},{"modelId":"test-model","name":"Test"}]}}'
 options='{"configOptions":[{"id":"effort","category":"thought_level","currentValue":"low","options":[{"value":"low"},{"value":"high"}]}]}'
+native='{"sessionId":"swarm-test","_meta":{"_jiuwenswarmAcpSession":{"workMode":"code","projectInstructions":"AGENTS.md"}}}'
 while IFS= read -r req; do
   printf '%s\n' "$req" >> "$SWARM_REQUESTS"
   id=$(printf '%s\n' "$req" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
@@ -222,14 +241,21 @@ while IFS= read -r req; do
       case "$SWARM_MODE" in
         offline) printf 'JiuwenSwarm Gateway unreachable: ws://127.0.0.1:1/ws\n' >&2; exit 1 ;;
         capable) emit "$id" '{"agentCapabilities":{"loadSession":true,"sessionCapabilities":{"resume":{}},"mcpCapabilities":{"http":true}}}' ;;
+        code|code-load|work-load) emit "$id" '{"agentCapabilities":{"loadSession":true},"_meta":{"_jiuwenswarmAcpSession":{"codeSession":true}}}' ;;
         load|expired) emit "$id" '{"agentCapabilities":{"loadSession":true}}' ;;
         *) emit "$id" "$(sed -n '1p' "$SWARM_FIXTURE")" ;;
       esac ;;
     *'"session/new"'*)
-      if [ "$SWARM_MODE" = load ]; then emit "$id" "$models"; else emit "$id" '{"sessionId":"swarm-test","configOptions":[]}'; fi ;;
+      case "$SWARM_MODE" in
+        code) emit "$id" "$native" ;;
+        load) emit "$id" "$models" ;;
+        *) emit "$id" '{"sessionId":"swarm-test","configOptions":[]}' ;;
+      esac ;;
     *'"session/load"'*)
       if [ "$SWARM_MODE" = expired ]; then
         printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32002,"message":"Session not found or expired"}}\n' "$id"
+      elif [ "$SWARM_MODE" = code-load ]; then
+        emit "$id" "$native"
       else
         emit "$id" "$models"
       fi ;;

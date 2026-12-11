@@ -184,13 +184,26 @@ func formatProjectResource(r ProjectResourceForEnv) string {
 // For Grok:        writes {workDir}/AGENTS.md  (Grok Build CLI reads AGENTS.md natively from the workdir)
 // For Qwen:        writes {workDir}/QWEN.md (Qwen Code's native context file; it also reads AGENTS.md, but QWEN.md avoids cross-runtime ambiguity)
 func InjectRuntimeConfig(workDir, provider string, ctx TaskContextForEnv) (string, error) {
-	content := buildMetaSkillContent(provider, ctx)
+	content := RenderRuntimeConfig(provider, ctx)
+	return content, WriteRuntimeConfig(workDir, provider, content)
+}
+
+// JiuwenNativeRuntimeConfig selects the instruction filename negotiated by ACP.
+const JiuwenNativeRuntimeConfig = "jiuwenswarm-native-instructions"
+
+// RenderRuntimeConfig builds a brief before the instruction filename is known.
+func RenderRuntimeConfig(provider string, ctx TaskContextForEnv) string {
+	return buildMetaSkillContent(provider, ctx)
+}
+
+// WriteRuntimeConfig updates the Multica-managed block in a provider instruction file.
+func WriteRuntimeConfig(workDir, provider, content string) error {
 	path := runtimeConfigPath(workDir, provider)
 	if path == "" {
 		// Unknown provider — skip config injection, prompt-only mode.
-		return content, nil
+		return nil
 	}
-	return content, writeRuntimeConfigFile(path, content)
+	return writeRuntimeConfigFile(path, content)
 }
 
 // runtimeConfigPath returns the absolute path to the runtime config file that
@@ -221,6 +234,8 @@ func runtimeConfigPath(workDir, provider string) string {
 		return filepath.Join(workDir, "QWEN.md")
 	case "jiuwenswarm":
 		return filepath.Join(workDir, agent.JiuwenSwarmInstructionsFile)
+	case JiuwenNativeRuntimeConfig:
+		return filepath.Join(workDir, "AGENTS.md")
 	case "codex", "copilot", "opencode", "codearts", "deveco", "openclaw", "hermes", "pi", "cursor", "kimi", "reasonix", "dsh", "kiro", "antigravity", "qoder", "qoderclicn", "traecli", "grok", "qwenpaw", "droid", "amp", "mcode", "muse", "dim", "zeroclaw", "devin", "museapp", "zcode":
 		return filepath.Join(workDir, "AGENTS.md")
 	default:

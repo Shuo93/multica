@@ -17,6 +17,16 @@ const jiuwenSwarmBinary = "jiuwenswarm-acp"
 // JiuwenSwarmInstructionsFile is the workspace file used for project memory.
 const JiuwenSwarmInstructionsFile = "JIUWENSWARM.md"
 
+const jiuwenSwarmSessionExtension = "_jiuwenswarmAcpSession"
+
+func jiuwenSwarmSessionMetadata(raw json.RawMessage) map[string]any {
+	var response struct {
+		Meta map[string]map[string]any `json:"_meta"`
+	}
+	_ = json.Unmarshal(raw, &response)
+	return response.Meta[jiuwenSwarmSessionExtension]
+}
+
 var jiuwenSwarmBlockedArgs = map[string]blockedArgMode{
 	"acp":       blockedStandalone,
 	"--version": blockedStandalone,
@@ -195,6 +205,11 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 			params["sessionId"] = opts.ResumeSessionID
 		}
 	}
+	if method == "session/new" && jiuwenSwarmSessionMetadata(init)["codeSession"] == true {
+		params["_meta"] = map[string]any{
+			jiuwenSwarmSessionExtension: map[string]string{"workMode": "code"},
+		}
+	}
 	setup, err := c.request(ctx, method, params)
 	if err != nil {
 		if method != "session/new" {
@@ -208,6 +223,12 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 	}
 	if sessionID == "" {
 		return errors.New("jiuwenswarm session/new returned no session ID")
+	}
+	nativeInstructions := jiuwenSwarmSessionMetadata(setup)["projectInstructions"] == "AGENTS.md"
+	if opts.PrepareJiuwenInstructions != nil {
+		if err := opts.PrepareJiuwenInstructions(ctx, nativeInstructions); err != nil {
+			return fmt.Errorf("jiuwenswarm prepare workspace instructions: %w", err)
+		}
 	}
 	c.sessionID = sessionID
 	currentModel := extractACPCurrentModelID(setup)
@@ -243,9 +264,11 @@ func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cw
 	// Automatic project memory loading depends on Gateway mode and configuration.
 	// Reference the file without copying the brief into the ACP user message.
 	instructionsPath := filepath.Join(cwd, JiuwenSwarmInstructionsFile)
-	if info, err := os.Stat(instructionsPath); err == nil && info.Mode().IsRegular() {
-		prompt = "Follow the workspace instructions in `" + instructionsPath +
-			"`. Read this exact file if its current contents are not already in context.\n\n" + prompt
+	if !nativeInstructions {
+		if info, err := os.Stat(instructionsPath); err == nil && info.Mode().IsRegular() {
+			prompt = "Follow the workspace instructions in `" + instructionsPath +
+				"`. Read this exact file if its current contents are not already in context.\n\n" + prompt
+		}
 	}
 	streaming.Store(true)
 	sent := make(chan struct{})
