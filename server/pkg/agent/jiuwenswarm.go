@@ -50,6 +50,7 @@ type jiuwenSwarmBackend struct {
 	cfg Config
 }
 
+// Execute sends Result only after its process tree has stopped and publishes TerminalObserved once the agent's own outcome is read, so a stopped run is acknowledged instead of reported as an unconfirmed cleanup.
 func (b *jiuwenSwarmBackend) Execute(ctx context.Context, prompt string, opts ExecOptions) (*Session, error) {
 	servers, err := buildACPMcpServers(opts.McpConfig, b.cfg.Logger)
 	if err != nil {
@@ -102,6 +103,7 @@ func (b *jiuwenSwarmBackend) Execute(ctx context.Context, prompt string, opts Ex
 	readerDone := make(chan struct{})
 	promptDone := make(chan hermesPromptResult, 1)
 	var streaming atomic.Bool
+	var terminalObserved atomic.Bool
 	var deliverable acpDeliverableTracker
 	c := &hermesClient{
 		cfg: b.cfg, stdin: stdin, pending: make(map[int]*pendingRPC),
@@ -141,6 +143,9 @@ func (b *jiuwenSwarmBackend) Execute(ctx context.Context, prompt string, opts Ex
 		result := Result{Status: "completed"}
 		stopSetupWatcher := context.AfterFunc(runCtx, stopProcess)
 		err := b.runSession(runCtx, c, cwd, servers, prompt, opts, &result, &streaming, stopSetupWatcher)
+		if runCtx.Err() == nil {
+			terminalObserved.Store(true)
+		}
 		stopSetupWatcher()
 		if err == nil && runCtx.Err() == nil {
 			waitForACPNotificationQuiescence(runCtx, activity, readerDone, acpNotificationQuietTime, time.Second)
@@ -192,7 +197,7 @@ func (b *jiuwenSwarmBackend) Execute(ctx context.Context, prompt string, opts Ex
 		result.DurationMs = time.Since(start).Milliseconds()
 		results <- result
 	}()
-	return &Session{Messages: messages, Result: results, CleanupRequired: true}, nil
+	return &Session{Messages: messages, Result: results, CleanupRequired: true, TerminalObserved: terminalObserved.Load}, nil
 }
 
 func (b *jiuwenSwarmBackend) runSession(ctx context.Context, c *hermesClient, cwd string, servers []any, prompt string, opts ExecOptions, result *Result, streaming *atomic.Bool, stopSetupWatcher func() bool) error {
