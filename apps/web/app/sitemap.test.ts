@@ -7,10 +7,10 @@ describe("sitemap.xml", () => {
   const entries = sitemap();
   const urls = entries.map((entry) => entry.url);
 
-  it("lists every released marketing route, including /download", () => {
+  it("lists every released marketing route", () => {
     const live = siteRoutes().filter(isLiveRoute);
     expect(urls).toEqual(live.map((route) => (route === "/" ? "https://www.multica.ai" : `https://www.multica.ai${route}`)));
-    expect(urls).toContain("https://www.multica.ai/download");
+    expect(urls).toContain("https://www.multica.ai/pricing");
     expect(urls).not.toContain("https://www.multica.ai/usecases");
   });
 
@@ -20,11 +20,11 @@ describe("sitemap.xml", () => {
   });
 
   it("declares every language version", () => {
-    const download = entries.find((entry) => entry.url.endsWith("/download"));
-    expect(download?.alternates?.languages).toMatchObject({
-      en: "https://www.multica.ai/download",
-      "zh-Hans": "https://www.multica.ai/zh/download",
-      "x-default": "https://www.multica.ai/download",
+    const pricing = entries.find((entry) => entry.url.endsWith("/pricing"));
+    expect(pricing?.alternates?.languages).toMatchObject({
+      en: "https://www.multica.ai/pricing",
+      "zh-Hans": "https://www.multica.ai/zh/pricing",
+      "x-default": "https://www.multica.ai/pricing",
     });
   });
 });
