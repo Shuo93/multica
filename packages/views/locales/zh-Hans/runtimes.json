@@ -604,7 +604,7 @@
     "slides": {
       "local": {
         "title": "这台电脑，两条命令",
-        "description": "点「添加运行时」，照对话框里的两条命令操作。这台电脑上的 Claude Code、Codex 等会自动出现。"
+        "description": "点\"添加运行时\"，照对话框里的两条命令操作。这台电脑上的 Claude Code、Codex 等会自动出现。"
       },
       "remote": {
         "title": "其他机器，两条命令",

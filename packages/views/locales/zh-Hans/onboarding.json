@@ -212,7 +212,7 @@
     "stage_midway_suffix": " 打开的浏览器标签页——需要批准登录后，你的电脑才能连接。",
     "stage_slow_prefix": "比平时慢一些。请检查运行 ",
     "stage_slow_suffix": " 的终端是否有错误。",
-    "stage_stalled_prefix": "还没有收到连接。可以先点「暂时跳过」继续，之后在「运行时」页面连接电脑。"
+    "stage_stalled_prefix": "还没有收到连接。可以先点\"暂时跳过\"继续，之后在\"运行时\"页面连接电脑。"
   },
   "errors": {
     "skip_failed": "完成上手引导失败",
