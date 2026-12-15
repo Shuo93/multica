@@ -11,7 +11,6 @@ const HINTS: Readonly<Record<string, SitemapHints>> = {
   "/about": { changeFrequency: "monthly", priority: 0.7 },
   "/changelog": { changeFrequency: "weekly", priority: 0.6 },
   "/contact-sales": { changeFrequency: "monthly", priority: 0.7 },
-  "/download": { changeFrequency: "weekly", priority: 0.8 },
   "/licensing": { changeFrequency: "monthly", priority: 0.6 },
   "/privacy": { changeFrequency: "yearly", priority: 0.3 },
   "/terms": { changeFrequency: "yearly", priority: 0.3 },
