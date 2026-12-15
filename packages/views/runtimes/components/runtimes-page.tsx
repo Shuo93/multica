@@ -569,7 +569,7 @@ function AddRuntimeMenu({
   const addButton = trigger ?? (
     <CollectionCreateButton label={t(($) => $.page.add)} />
   );
-  const hasCloudService = qoder?.available === true || cloudRuntimeEnabled;
+  const hasCloudService = qoder?.available === true;
   if (!hasCloudService) {
     return cloneElement(addButton, { onClick: onAddMachine });
   }

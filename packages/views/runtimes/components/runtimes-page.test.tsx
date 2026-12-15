@@ -306,20 +306,6 @@ describe("RuntimesPage", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("opens the add menu from + when cloud runtimes are the only cloud service", async () => {
-    const user = userEvent.setup();
-    renderPage({
-      connection: qoder({ available: false }),
-      cloudRuntimeEnabled: true,
-    });
-
-    await user.click(screen.getByRole("button", { name: "Add runtime" }));
-    const menu = await screen.findByRole("menu");
-    expect(within(menu).getByText("Other machine or server")).toBeInTheDocument();
-    expect(within(menu).queryByText("This computer")).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
   it("offers only add machine when no machine is connected", () => {
     renderPage({
       runtimes: [],
