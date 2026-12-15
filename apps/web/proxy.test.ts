@@ -400,12 +400,12 @@ describe("proxy AI visit log", () => {
 
   it("logs AI crawlers on marketing pages and root crawler files", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    visit("/download", { "user-agent": CLAUDE_BOT, cookie: "multica_logged_in=1" });
+    visit("/pricing", { "user-agent": CLAUDE_BOT, cookie: "multica_logged_in=1" });
     visit("/zh/about", { "user-agent": "ChatGPT-User/1.0" });
     visit("/llms.txt", { "user-agent": "curl/8.7.1" });
 
     expect(loggedLines(info)).toEqual([
-      expect.objectContaining({ app: "web", path: "/download", agent: "ClaudeBot", format: "html", status: null }),
+      expect.objectContaining({ app: "web", path: "/pricing", agent: "ClaudeBot", format: "html", status: 307 }),
       expect.objectContaining({ path: "/zh/about", agent: "ChatGPT-User" }),
       expect.objectContaining({ path: "/llms.txt", signal: "markdown-request", format: "markdown" }),
     ]);
@@ -448,7 +448,7 @@ describe("proxy AI visit log", () => {
     });
     visit("/acme/issues", { "user-agent": CLAUDE_BOT });
     visit("/docs/agents", { "user-agent": CLAUDE_BOT });
-    visit("/download", { "user-agent": CLAUDE_BOT }, "app.multica.test");
+    visit("/pricing", { "user-agent": CLAUDE_BOT }, "app.multica.test");
     expect(info).not.toHaveBeenCalled();
   });
 });
