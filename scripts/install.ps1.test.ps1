@@ -470,6 +470,9 @@ if ($keptEnv.ExitCode -ne 0) {
 if ($keptEnv.EnvLines -cnotcontains "MULTICA_RELEASE_REPO=other/repo") {
     Write-Host ($keptEnv.EnvLines | Out-String)
     Fail-Test "the installer must keep the release repository that an existing .env names"
+}
+
+# ---------------------------------------------------------------------------
 # 7. A Compose release too old for the file's top-level `name:` (or no Compose
 #    v2 plugin at all) stops the installer before anything is pulled or
 #    started, with an error that says what to upgrade (#1401).
