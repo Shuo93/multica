@@ -21,9 +21,6 @@
     "add": "Adicionar runtime",
     "add_menu": {
       "machines": "Máquinas",
-      "this_computer": "Este computador",
-      "this_computer_connected": "Conectado · {{name}}",
-      "this_computer_download": "Baixe o app Desktop para conectá-lo",
       "other_machine": "Outra máquina ou servidor",
       "other_machine_hint": "Execute dois comandos nessa máquina",
       "cloud_services": "Serviços na nuvem",
@@ -46,9 +43,6 @@
       }
     },
     "rows": {
-      "this_computer_title": "Executar neste computador",
-      "this_computer_hint": "Baixe o app Desktop e entre na sua conta; Claude Code, Codex e outras CLIs deste computador aparecem aqui automaticamente",
-      "download_desktop": "Baixar o Desktop",
       "add_machine_title": "Adicionar outra máquina ou servidor",
       "add_machine_hint": "Execute dois comandos nessa máquina para que os agentes possam usar as CLIs instaladas lá",
       "view_commands": "Ver comandos",
@@ -626,8 +620,8 @@
     "description": "Um runtime é onde os agentes realmente executam seu trabalho: seu computador, um servidor ou um serviço na nuvem.",
     "slides": {
       "local": {
-        "title": "Este computador se conecta sozinho",
-        "description": "Baixe o app Desktop e entre na sua conta. Claude Code, Codex e outras CLIs deste computador aparecem automaticamente."
+        "title": "Este computador, dois comandos",
+        "description": "Clique em Adicionar runtime e siga os dois comandos na caixa de diálogo. O Claude Code, o Codex e as outras CLIs deste computador aparecem automaticamente."
       },
       "remote": {
         "title": "Outra máquina, dois comandos",
@@ -635,7 +629,7 @@
       }
     },
     "art": {
-      "this_computer": "Este computador · Desktop",
+      "this_computer": "Este computador · CLI",
       "detected": "Runtimes detectados",
       "run_there": "Executar nessa máquina",
       "connected": "{{name}} conectado ao Multica"

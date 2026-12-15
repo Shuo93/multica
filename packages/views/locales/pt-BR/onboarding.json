@@ -18,8 +18,7 @@
     "headline_line2": "em",
     "headline_emphasis": "um único espaço de trabalho.",
     "lede": "Atribua trabalho a eles como faria com um colega — eles assumem a tarefa, atualizam o status e comentam quando terminam.",
-    "lede_web": "O app Desktop inclui o runtime local — sem precisar configurar a CLI. Continue na web para conectar sua própria CLI.",
-    "download_desktop": "Baixar o Desktop",
+    "lede_web": "Configure seu espaço de trabalho aqui e depois conecte seu computador com a CLI.",
     "continue_on_web": "Continuar na web",
     "start_exploring": "Começar a explorar",
     "skip_existing": "Já fiz isso antes",
@@ -198,9 +197,6 @@
     "headline": "Conecte um computador para executar seu agente.",
     "lede": "Conecte um computador para que a Mika possa começar a trabalhar.",
     "hint_default": "Você pode conectar depois.",
-    "download_title": "Usar este computador",
-    "download_subtitle": "Instale o Desktop para conectar este computador.",
-    "download_button": "Baixar",
     "cli_title": "Conectar pelo terminal",
     "cli_subtitle": "Conecte um servidor, uma máquina remota ou qualquer computador sem interface gráfica. Requer terminal.",
     "cli_action": "Mostrar passos",
@@ -218,9 +214,7 @@
     "stage_midway_suffix": " abriu — ela precisa que você aprove o acesso antes que seu computador possa se conectar.",
     "stage_slow_prefix": "Demorando mais que o normal. Verifique o terminal onde você executou ",
     "stage_slow_suffix": " em busca de erros.",
-    "stage_stalled_prefix": "Nada recebido ainda. Se você não se sente confortável com o terminal, ",
-    "stage_stalled_term": "o Desktop",
-    "stage_stalled_suffix": " é o caminho mais simples — um clique e este computador fica conectado. Feche esta janela e escolha o Desktop, ou clique em Pular para continuar."
+    "stage_stalled_prefix": "Nada recebido ainda. Clique em \"Pular por enquanto\" para continuar — você pode conectar um computador depois na página de Runtimes."
   },
   "errors": {
     "skip_failed": "Falha ao concluir a configuração inicial",

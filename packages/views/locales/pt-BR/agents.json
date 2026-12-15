@@ -390,8 +390,6 @@
       "this_machine": "Esta máquina",
       "owner_you": "Você",
       "custom_badge": "Personalizado",
-      "web_local_title": "Use os runtimes deste computador com o aplicativo desktop",
-      "download_desktop": "Baixar aplicativo desktop",
       "harness_count_one": "{{count}} runtime",
       "harness_count_other": "{{count}} runtimes",
       "local_starting": "Iniciando o daemon local...",
