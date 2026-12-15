@@ -490,7 +490,7 @@ func TestJiuwenSwarmGatewayHealthDoesNotChangeDaemonLiveness(t *testing.T) {
 	other := dbfx.Runtime(t, "Other runtime", testutil.Cols{"provider": "codex", "runtime_mode": "local", "status": "online"})
 	report := func(id string, health *protocol.DaemonGatewayHealth) {
 		t.Helper()
-		_, _, err := testHandler.processHeartbeat(ctx, id, protocol.DaemonHeartbeatRequestPayload{GatewayHealth: health})
+		_, _, err := testHandler.processHeartbeat(ctx, id, protocol.DaemonHeartbeatRequestPayload{GatewayHealth: health}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -510,7 +510,7 @@ func TestJiuwenSwarmGatewayHealthDoesNotChangeDaemonLiveness(t *testing.T) {
 	assertStatus(jiuwen, "offline")
 	assertStatus(other, "online")
 
-	if err := testHandler.recordHeartbeat(ctx, loadRuntime(t, jiuwen)); err != nil {
+	if err := testHandler.recordHeartbeat(ctx, loadRuntime(t, jiuwen), nil); err != nil {
 		t.Fatal(err)
 	}
 	report(jiuwen, nil)
