@@ -36,9 +36,9 @@ describe("buildLlmsTxt", () => {
   });
 
   it("lists only released pages", () => {
-    expect(text).toContain(`- [${dict.meta.download.title}](https://www.multica.ai/download)`);
-    const unreleased = buildLlmsTxt(dict, (href) => href !== "/download");
+    expect(text).toContain(`- [${dict.meta.pricing.title}](https://www.multica.ai/pricing)`);
+    const unreleased = buildLlmsTxt(dict, (href) => href !== "/pricing");
     expect(unreleased).toContain(`- [${dict.meta.about.title}](https://www.multica.ai/about)`);
-    expect(unreleased).not.toContain(`- [${dict.meta.download.title}]`);
+    expect(unreleased).not.toContain(`- [${dict.meta.pricing.title}]`);
   });
 });
