@@ -19,6 +19,7 @@ var managedMcpSupport = map[string]bool{
 	"dsh":         true,
 	"grok":        true,
 	"hermes":      true,
+	"jiuwenswarm": true,
 	"kimi":        true,
 	"kiro":        true,
 	"mcode":       true,
