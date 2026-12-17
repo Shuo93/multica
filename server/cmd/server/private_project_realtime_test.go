@@ -38,10 +38,18 @@ const (
 	ppAutopilotTask    = "00000000-0000-0000-0000-0000000000e2"
 	ppQuickCreateTask  = "00000000-0000-0000-0000-0000000000e3"
 	ppCrossProjectTask = "00000000-0000-0000-0000-0000000000e4"
+
+	// Workspace members in no private project, and another issue in the
+	// first private project.
+	ppPlain         = "00000000-0000-0000-0000-0000000000c4"
+	ppGuest         = "00000000-0000-0000-0000-0000000000c5"
+	ppSecretSibling = "00000000-0000-0000-0000-0000000000d4"
 )
 
 type fakeAudienceQuerier struct {
 	fail bool
+	// noPrivateProjects makes the workspace have no private project at all.
+	noPrivateProjects bool
 }
 
 func ppUUID(s string) pgtype.UUID {
@@ -56,6 +64,9 @@ func (f fakeAudienceQuerier) ListPrivateProjectAudience(context.Context, pgtype.
 	if f.fail {
 		return nil, errors.New("db down")
 	}
+	if f.noPrivateProjects {
+		return nil, nil
+	}
 	// The audience is these rows and nothing else: nobody is added for their
 	// workspace role.
 	return []db.ListPrivateProjectAudienceRow{
@@ -68,7 +79,7 @@ func (f fakeAudienceQuerier) ListPrivateProjectAudience(context.Context, pgtype.
 
 func (fakeAudienceQuerier) GetIssueProjectID(_ context.Context, id pgtype.UUID) (pgtype.UUID, error) {
 	switch util.UUIDToString(id) {
-	case ppSecretIssue:
+	case ppSecretIssue, ppSecretSibling:
 		return ppUUID(ppPrivate), nil
 	case ppPublicIssue:
 		return ppUUID(ppPublic), nil
@@ -76,6 +87,22 @@ func (fakeAudienceQuerier) GetIssueProjectID(_ context.Context, id pgtype.UUID) 
 		return ppUUID(ppPrivate2), nil
 	}
 	return pgtype.UUID{}, pgx.ErrNoRows
+}
+
+func (fakeAudienceQuerier) ListMembers(_ context.Context, ws pgtype.UUID) ([]db.Member, error) {
+	var out []db.Member
+	for _, id := range []string{ppMember, ppShared, ppOther, ppPlain} {
+		out = append(out, db.Member{WorkspaceID: ws, UserID: ppUUID(id), Role: "member"})
+	}
+	return append(out, db.Member{WorkspaceID: ws, UserID: ppUUID(ppGuest), Role: "guest"}), nil
+}
+
+func (fakeAudienceQuerier) ListProjects(_ context.Context, arg db.ListProjectsParams) ([]db.Project, error) {
+	return []db.Project{
+		{ID: ppUUID(ppPublic), WorkspaceID: arg.WorkspaceID, Title: "Public"},
+		{ID: ppUUID(ppPrivate), WorkspaceID: arg.WorkspaceID, Title: "Private"},
+		{ID: ppUUID(ppPrivate2), WorkspaceID: arg.WorkspaceID, Title: "Private 2"},
+	}, nil
 }
 
 func (fakeAudienceQuerier) GetCommentIssueProjectID(_ context.Context, id pgtype.UUID) (pgtype.UUID, error) {
@@ -376,5 +403,87 @@ func TestPrivateProjectTaskCacheExpiresAndRetriesFailures(t *testing.T) {
 	members, private, err := a.Audience(context.Background(), e)
 	if err != nil || !private || len(members) != 2 || members[1] != ppOther {
 		t.Fatalf("expired cache audience = %v, %v, %v", members, private, err)
+	}
+}
+
+type countingIssueAudienceQuerier struct {
+	fakeAudienceQuerier
+	issueCalls int
+	projectID  pgtype.UUID
+}
+
+func (q *countingIssueAudienceQuerier) GetIssueProjectID(context.Context, pgtype.UUID) (pgtype.UUID, error) {
+	q.issueCalls++
+	return q.projectID, nil
+}
+
+func ppRunMessage() events.Event {
+	return events.Event{Type: protocol.EventTaskMessage, WorkspaceID: ppWorkspace, TaskID: ppSecretTask,
+		Payload: protocol.TaskMessagePayload{TaskID: ppSecretTask, IssueID: ppSecretIssue, Type: "text"}}
+}
+
+// A transcript batch states the project its own request read (MUL-11337):
+// its messages are narrowed by that project and read nothing here.
+func TestPrivateProjectRunIssueUsesPublishedProject(t *testing.T) {
+	ctx := context.Background()
+	// The database would answer the public project; the event's own read wins.
+	q := &countingIssueAudienceQuerier{projectID: ppUUID(ppPublic)}
+	a := newPrivateProjectAudience(q)
+	for _, tc := range []struct {
+		project string
+		want    []string
+	}{
+		{ppPrivate, []string{ppMember, ppShared}},
+		{ppPrivate2, []string{ppShared, ppOther}},
+		{ppPublic, nil},
+		{"", nil}, // an issue in no project
+	} {
+		msg := ppRunMessage()
+		msg.IssueProjectKnown, msg.IssueProjectID = true, tc.project
+		members, private, err := a.Audience(ctx, msg)
+		if err != nil || private != (tc.want != nil) || len(members) != len(tc.want) {
+			t.Fatalf("project %q: audience = %v, %v, %v; want %v", tc.project, members, private, err, tc.want)
+		}
+		for i := range tc.want {
+			if members[i] != tc.want[i] {
+				t.Fatalf("project %q: audience = %v, want %v", tc.project, members, tc.want)
+			}
+		}
+	}
+	if q.issueCalls != 0 {
+		t.Fatalf("messages that state their project read the issue %d times, want 0", q.issueCalls)
+	}
+}
+
+// A replica that did not handle a move never sees the issue event that would
+// clear a cache, so run events that do not state their project read the
+// issue every time: the first one after a move into a private project, or on
+// to another one, already reaches only that project's members (MUL-11337).
+func TestPrivateProjectRunIssueMoveOnAnotherReplicaNarrowsAtOnce(t *testing.T) {
+	ctx := context.Background()
+	q := &countingIssueAudienceQuerier{projectID: ppUUID(ppPublic)}
+	a := newPrivateProjectAudience(q)
+	now := time.Now()
+	a.now = func() time.Time { return now } // well inside every cache TTL
+	msg := ppRunMessage()
+	if members, private, err := a.Audience(ctx, msg); err != nil || private {
+		t.Fatalf("public issue audience = %v, %v, %v; want workspace fanout", members, private, err)
+	}
+
+	// Moved into the private project elsewhere; no issue event reaches here.
+	q.projectID = ppUUID(ppPrivate)
+	members, private, err := a.Audience(ctx, msg)
+	if err != nil || !private || len(members) != 2 || members[0] != ppMember || members[1] != ppShared {
+		t.Fatalf("first message after the move: audience = %v, %v, %v; want only the private project's members", members, private, err)
+	}
+
+	// And on to the other private project.
+	q.projectID = ppUUID(ppPrivate2)
+	members, private, err = a.Audience(ctx, msg)
+	if err != nil || !private || len(members) != 2 || members[0] != ppShared || members[1] != ppOther {
+		t.Fatalf("first message after the second move: audience = %v, %v, %v; want only the new project's members", members, private, err)
+	}
+	if q.issueCalls != 3 {
+		t.Fatalf("3 messages read the issue %d times, want 3", q.issueCalls)
 	}
 }
