@@ -186,7 +186,7 @@ Essas configurações se aplicam apenas ao processo da ferramenta daquele agente
 </Accordion>
 <Accordion title="Execuções travam no macOS após atualizar a CLI" id="runs-hang-on-macos-after-a-cli-upgrade" value="runs-hang-on-macos-after-a-cli-upgrade">
 
-Depois de atualizar a CLI `multica` instalada via Homebrew — por `brew upgrade`, `multica update`, **Atualizar** na página Runtimes ou pela atualização automática do daemon — uma execução que lê `~/Desktop`, `~/Documents`, `~/Downloads`, iCloud Drive ou outra pasta protegida pode parar de avançar: o processo do agente não consome CPU, e a execução nem termina nem falha.
+Depois de atualizar a CLI `multica` — por `multica update`, **Atualizar** na página Runtimes ou pela atualização automática do daemon — uma execução que lê `~/Desktop`, `~/Documents`, `~/Downloads`, iCloud Drive ou outra pasta protegida pode parar de avançar: o processo do agente não consome CPU, e a execução nem termina nem falha.
 
 Isso acontece quando o macOS atribui permissões de privacidade (TCC) ao próprio daemon, como ocorre com um daemon iniciado pelo launchd (por exemplo, um LaunchAgent): o aviso pendente cita `multica`, e toda ferramenta iniciada por um agente usa as permissões do daemon. O binário da CLI no Homebrew não é assinado com uma identidade estável, então o macOS vincula essas permissões àquela compilação exata no caminho resolvido, como `/opt/homebrew/Cellar/multica/<version>/bin/multica`. Após uma atualização, o macOS trata o novo binário como outro aplicativo e pergunta novamente. O acesso ao arquivo fica bloqueado até alguém responder ao aviso, e o daemon não tem como saber que há um aviso aguardando resposta.
 

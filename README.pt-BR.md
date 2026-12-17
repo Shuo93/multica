@@ -176,15 +176,18 @@ Claude Code, Codex, Cursor e companhia. O Multica controla essas ferramentas; el
 <br/>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.sh | bash -s -- --with-server
+curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/scripts/install.sh | MULTICA_RELEASE_REPO=<owner>/<repo> bash -s -- --with-server
 multica setup self-host
 ```
+
+`<owner>/<repo>` é o repositório GitHub de onde a implantação obtém os releases da CLI.
 
 No Windows, execute as duas etapas no PowerShell.
 
 ```powershell
 $env:MULTICA_MODE="with-server"
-irm https://raw.githubusercontent.com/multica-ai/multica/main/scripts/install.ps1 | iex
+$env:MULTICA_RELEASE_REPO="<owner>/<repo>"
+irm https://raw.githubusercontent.com/<owner>/<repo>/main/scripts/install.ps1 | iex
 multica setup self-host
 ```
 
