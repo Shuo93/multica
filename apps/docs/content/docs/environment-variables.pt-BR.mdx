@@ -121,6 +121,15 @@ O SMTP tem prioridade sobre o Resend sempre que `SMTP_HOST` não estiver vazio.
 | `GOOGLE_CLIENT_SECRET` | vazio | Client Secret do Google OAuth |
 | `GOOGLE_REDIRECT_URI` | `http://localhost:3000/auth/callback` | Deve coincidir exatamente com a URL de callback no Google Console |
 
+### GitCode OAuth
+
+A URL de callback é a URL web seguida de `/auth/callback`; registre-a no aplicativo do GitCode.
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `GITCODE_CLIENT_ID` | vazio | Client ID do GitCode OAuth; defini-lo exibe **Continuar com o GitCode** na página de login |
+| `GITCODE_CLIENT_SECRET` | vazio | Client Secret do GitCode OAuth |
+
 ### Escopo de cadastro
 
 | Variável | Padrão | Descrição |
