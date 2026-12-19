@@ -24,7 +24,7 @@
     "skip_existing": "Je l'ai déjà fait",
     "illustration": {
       "card1_actor_name": "Vous",
-      "card1_actor_initial": "N",
+      "card1_actor_initial": "V",
       "card1_body_prefix": " peut-il rédiger un court billet de lancement ? À partir des conclusions d'entretiens de ",
       "card1_body_suffix": ".",
       "card1_mention_content": "@Content Agent",
@@ -218,7 +218,7 @@
   },
   "errors": {
     "skip_failed": "Échec de la finalisation de la prise en main",
-    "guide_failed": "Le guide de runtime n'a pas été créé. Veuillez réessayer.",
+    "guide_failed": "Impossible de créer le guide de configuration. Veuillez réessayer.",
     "mika_setup_failed": "Impossible de démarrer votre espace de travail Mika"
   },
   "mika_intro": {

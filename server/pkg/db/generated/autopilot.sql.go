@@ -92,6 +92,18 @@ func (q *Queries) ArchiveAutopilot(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const countAutopilotRuns = `-- name: CountAutopilotRuns :one
+SELECT count(*) FROM autopilot_run
+WHERE autopilot_id = $1
+`
+
+func (q *Queries) CountAutopilotRuns(ctx context.Context, autopilotID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAutopilotRuns, autopilotID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAutopilot = `-- name: CreateAutopilot :one
 INSERT INTO autopilot (
     workspace_id, title, description, assignee_type, assignee_id,
@@ -315,7 +327,7 @@ SELECT
     $10,
     COALESCE($11::uuid, gen_random_uuid())
 FROM enqueue_agent
-RETURNING id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot, workflow_step
+RETURNING id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot, workflow_step, usage_squad_id, doc_id, doc_thread_id, doc_comment_id, transcript_purged_at, transcript_purged_by, first_dispatched_at
 `
 
 type CreateAutopilotTaskParams struct {
@@ -429,6 +441,13 @@ func (q *Queries) CreateAutopilotTask(ctx context.Context, arg CreateAutopilotTa
 		&i.CancelledByName,
 		&i.IssueSnapshot,
 		&i.WorkflowStep,
+		&i.UsageSquadID,
+		&i.DocID,
+		&i.DocThreadID,
+		&i.DocCommentID,
+		&i.TranscriptPurgedAt,
+		&i.TranscriptPurgedBy,
+		&i.FirstDispatchedAt,
 	)
 	return i, err
 }
@@ -446,7 +465,7 @@ INSERT INTO autopilot_trigger (
     $10,
     $11, $12,
     $13, $14
-) RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id
+) RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at
 `
 
 type CreateAutopilotTriggerParams struct {
@@ -504,6 +523,7 @@ func (q *Queries) CreateAutopilotTrigger(ctx context.Context, arg CreateAutopilo
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }
@@ -524,14 +544,25 @@ func (q *Queries) DeleteAutopilotCollaborator(ctx context.Context, arg DeleteAut
 	return err
 }
 
-const deleteAutopilotCollaboratorsForAutopilot = `-- name: DeleteAutopilotCollaboratorsForAutopilot :exec
-DELETE FROM autopilot_collaborator
-WHERE autopilot_id = $1
+const deleteAutopilotCollaboratorsByMember = `-- name: DeleteAutopilotCollaboratorsByMember :exec
+DELETE FROM autopilot_collaborator AS c
+USING autopilot AS a
+WHERE c.autopilot_id = a.id
+  AND a.workspace_id = $1
+  AND c.user_type = 'member'
+  AND c.user_id = $2
 `
 
-// Application-layer cleanup run inside the autopilot delete transaction.
-func (q *Queries) DeleteAutopilotCollaboratorsForAutopilot(ctx context.Context, autopilotID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteAutopilotCollaboratorsForAutopilot, autopilotID)
+type DeleteAutopilotCollaboratorsByMemberParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// Collaborator grants carry no FK, so member removal must prune them in the
+// same application transaction: a re-invited user must not regain write access
+// they were granted before. Scoped to the workspace like the subscriber prune.
+func (q *Queries) DeleteAutopilotCollaboratorsByMember(ctx context.Context, arg DeleteAutopilotCollaboratorsByMemberParams) error {
+	_, err := q.db.Exec(ctx, deleteAutopilotCollaboratorsByMember, arg.WorkspaceID, arg.UserID)
 	return err
 }
 
@@ -1000,7 +1031,7 @@ func (q *Queries) GetAutopilotRunByWebhookDelivery(ctx context.Context, webhookD
 }
 
 const getAutopilotTaskByRun = `-- name: GetAutopilotTaskByRun :one
-SELECT id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot, workflow_step FROM agent_task_queue
+SELECT id, agent_id, issue_id, status, priority, dispatched_at, started_at, completed_at, result, error, created_at, context, runtime_id, session_id, work_dir, trigger_comment_id, chat_session_id, autopilot_run_id, attempt, max_attempts, parent_task_id, failure_reason, trigger_summary, force_fresh_session, is_leader_task, wait_reason, initiator_user_id, handoff_note, prepare_lease_expires_at, squad_id, runtime_mcp_overlay, escalation_for_task_id, fire_at, originator_user_id, runtime_connected_apps, coalesced_comment_ids, delivered_comment_ids, chat_input_task_id, chat_finalize_deferred_at, originator_source, delegated_from_task_id, retry_of_task_id, rerun_of_task_id, rule_version_id, trigger_evidence_kind, trigger_evidence_ref_id, accountable_user_id, session_rollout_missing, retired_session_id, quick_actions_disabled, regenerate_quick_actions_for, branch_name, durable_work_dir, channel_context_revision, comment_thread_id, cancelled_by_type, cancelled_by_id, cancelled_by_name, issue_snapshot, workflow_step, usage_squad_id, doc_id, doc_thread_id, doc_comment_id, transcript_purged_at, transcript_purged_by, first_dispatched_at FROM agent_task_queue
 WHERE autopilot_run_id = $1
 ORDER BY created_at
 LIMIT 1
@@ -1072,12 +1103,19 @@ func (q *Queries) GetAutopilotTaskByRun(ctx context.Context, autopilotRunID pgty
 		&i.CancelledByName,
 		&i.IssueSnapshot,
 		&i.WorkflowStep,
+		&i.UsageSquadID,
+		&i.DocID,
+		&i.DocThreadID,
+		&i.DocCommentID,
+		&i.TranscriptPurgedAt,
+		&i.TranscriptPurgedBy,
+		&i.FirstDispatchedAt,
 	)
 	return i, err
 }
 
 const getAutopilotTrigger = `-- name: GetAutopilotTrigger :one
-SELECT id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id FROM autopilot_trigger
+SELECT id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at FROM autopilot_trigger
 WHERE id = $1
 `
 
@@ -1104,12 +1142,13 @@ func (q *Queries) GetAutopilotTrigger(ctx context.Context, id pgtype.UUID) (Auto
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }
 
 const getAutopilotTriggerForAutopilot = `-- name: GetAutopilotTriggerForAutopilot :one
-SELECT t.id, t.autopilot_id, t.kind, t.enabled, t.cron_expression, t.timezone, t.next_run_at, t.webhook_token, t.label, t.last_fired_at, t.created_at, t.updated_at, t.provider, t.signing_secret, t.event_filters, t.published_by_type, t.published_by_id, t.created_by_type, t.created_by_id FROM autopilot_trigger t
+SELECT t.id, t.autopilot_id, t.kind, t.enabled, t.cron_expression, t.timezone, t.next_run_at, t.webhook_token, t.label, t.last_fired_at, t.created_at, t.updated_at, t.provider, t.signing_secret, t.event_filters, t.published_by_type, t.published_by_id, t.created_by_type, t.created_by_id, t.schedule_changed_at FROM autopilot_trigger t
 JOIN autopilot a ON a.id = t.autopilot_id
 WHERE t.id = $1 AND t.autopilot_id = $2 AND a.workspace_id = $3
 `
@@ -1151,6 +1190,7 @@ func (q *Queries) GetAutopilotTriggerForAutopilot(ctx context.Context, arg GetAu
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }
@@ -1199,7 +1239,7 @@ func (q *Queries) GetLatestAutopilotRunForIssueAttribution(ctx context.Context, 
 }
 
 const getWebhookTriggerByToken = `-- name: GetWebhookTriggerByToken :one
-SELECT t.id, t.autopilot_id, t.kind, t.enabled, t.cron_expression, t.timezone, t.next_run_at, t.webhook_token, t.label, t.last_fired_at, t.created_at, t.updated_at, t.provider, t.signing_secret, t.event_filters, t.published_by_type, t.published_by_id, t.created_by_type, t.created_by_id, a.workspace_id AS autopilot_workspace_id
+SELECT t.id, t.autopilot_id, t.kind, t.enabled, t.cron_expression, t.timezone, t.next_run_at, t.webhook_token, t.label, t.last_fired_at, t.created_at, t.updated_at, t.provider, t.signing_secret, t.event_filters, t.published_by_type, t.published_by_id, t.created_by_type, t.created_by_id, t.schedule_changed_at, a.workspace_id AS autopilot_workspace_id
 FROM autopilot_trigger t
 JOIN autopilot a ON a.id = t.autopilot_id
 WHERE t.kind = 'webhook'
@@ -1226,6 +1266,7 @@ type GetWebhookTriggerByTokenRow struct {
 	PublishedByID        pgtype.UUID        `json:"published_by_id"`
 	CreatedByType        pgtype.Text        `json:"created_by_type"`
 	CreatedByID          pgtype.UUID        `json:"created_by_id"`
+	ScheduleChangedAt    pgtype.Timestamptz `json:"schedule_changed_at"`
 	AutopilotWorkspaceID pgtype.UUID        `json:"autopilot_workspace_id"`
 }
 
@@ -1257,6 +1298,7 @@ func (q *Queries) GetWebhookTriggerByToken(ctx context.Context, webhookToken pgt
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 		&i.AutopilotWorkspaceID,
 	)
 	return i, err
@@ -1337,6 +1379,47 @@ func (q *Queries) ListAutopilotIDsForCollaborator(ctx context.Context, userID pg
 			return nil, err
 		}
 		items = append(items, autopilot_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAutopilotRunGCStatuses = `-- name: ListAutopilotRunGCStatuses :many
+SELECT ar.id, ar.status, ar.completed_at
+FROM autopilot_run ar
+JOIN autopilot a ON a.id = ar.autopilot_id
+WHERE a.workspace_id = $1
+  AND ar.id = ANY($2::uuid[])
+`
+
+type ListAutopilotRunGCStatusesParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	RunIds      []pgtype.UUID `json:"run_ids"`
+}
+
+type ListAutopilotRunGCStatusesRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	Status      string             `json:"status"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+}
+
+// Daemon GC batch lookup. A run's workspace is its parent autopilot's, so a
+// run whose autopilot is gone reads the same as a deleted run.
+func (q *Queries) ListAutopilotRunGCStatuses(ctx context.Context, arg ListAutopilotRunGCStatusesParams) ([]ListAutopilotRunGCStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listAutopilotRunGCStatuses, arg.WorkspaceID, arg.RunIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAutopilotRunGCStatusesRow{}
+	for rows.Next() {
+		var i ListAutopilotRunGCStatusesRow
+		if err := rows.Scan(&i.ID, &i.Status, &i.CompletedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1486,7 +1569,7 @@ func (q *Queries) ListAutopilotSubscribersForAutopilots(ctx context.Context, dol
 
 const listAutopilotTriggers = `-- name: ListAutopilotTriggers :many
 
-SELECT id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id FROM autopilot_trigger
+SELECT id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at FROM autopilot_trigger
 WHERE autopilot_id = $1
 ORDER BY created_at ASC
 `
@@ -1523,6 +1606,7 @@ func (q *Queries) ListAutopilotTriggers(ctx context.Context, autopilotID pgtype.
 			&i.PublishedByID,
 			&i.CreatedByType,
 			&i.CreatedByID,
+			&i.ScheduleChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1547,6 +1631,7 @@ SELECT
     SELECT min(t.next_run_at)
     FROM autopilot_trigger t
     WHERE t.autopilot_id = a.id AND t.enabled AND t.kind = 'schedule'
+      AND a.status = 'active'
   )::timestamptz AS next_run_at,
   COALESCE((
     SELECT r.status
@@ -1583,6 +1668,8 @@ type ListAutopilotsRow struct {
 // next run, last-run outcome) so the page never has to N+1 into the detail
 // endpoint. trigger_kinds/next_run_at only consider ENABLED triggers — the
 // columns answer "how does this fire today", not "what is configured".
+// next_run_at is also left NULL for an autopilot that is not active: the
+// scheduler skips every trigger of a paused one.
 // last_run_status is COALESCEd to ” (never ran) because sqlc cannot infer
 // nullability through a scalar subquery; the handler maps ” back to omitted.
 func (q *Queries) ListAutopilots(ctx context.Context, arg ListAutopilotsParams) ([]ListAutopilotsRow, error) {
@@ -1627,7 +1714,7 @@ func (q *Queries) ListAutopilots(ctx context.Context, arg ListAutopilotsParams) 
 
 const listSchedulableAutopilotTriggers = `-- name: ListSchedulableAutopilotTriggers :many
 
-SELECT t.id, t.autopilot_id, t.cron_expression, t.timezone, t.created_at, t.last_fired_at
+SELECT t.id, t.autopilot_id, t.cron_expression, t.timezone, t.created_at, t.last_fired_at, t.schedule_changed_at
 FROM autopilot_trigger t
 JOIN autopilot a ON a.id = t.autopilot_id
 WHERE t.kind = 'schedule'
@@ -1639,12 +1726,13 @@ ORDER BY t.id
 `
 
 type ListSchedulableAutopilotTriggersRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	AutopilotID    pgtype.UUID        `json:"autopilot_id"`
-	CronExpression pgtype.Text        `json:"cron_expression"`
-	Timezone       pgtype.Text        `json:"timezone"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	LastFiredAt    pgtype.Timestamptz `json:"last_fired_at"`
+	ID                pgtype.UUID        `json:"id"`
+	AutopilotID       pgtype.UUID        `json:"autopilot_id"`
+	CronExpression    pgtype.Text        `json:"cron_expression"`
+	Timezone          pgtype.Text        `json:"timezone"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	LastFiredAt       pgtype.Timestamptz `json:"last_fired_at"`
+	ScheduleChangedAt pgtype.Timestamptz `json:"schedule_changed_at"`
 }
 
 // =====================
@@ -1686,6 +1774,7 @@ func (q *Queries) ListSchedulableAutopilotTriggers(ctx context.Context) ([]ListS
 			&i.Timezone,
 			&i.CreatedAt,
 			&i.LastFiredAt,
+			&i.ScheduleChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1735,6 +1824,45 @@ func (q *Queries) LockAutopilotForUpdate(ctx context.Context, arg LockAutopilotF
 	return i, err
 }
 
+const lockAutopilotTriggerForUpdate = `-- name: LockAutopilotTriggerForUpdate :one
+SELECT id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at FROM autopilot_trigger
+WHERE id = $1 AND autopilot_id = $2
+FOR NO KEY UPDATE
+`
+
+type LockAutopilotTriggerForUpdateParams struct {
+	ID          pgtype.UUID `json:"id"`
+	AutopilotID pgtype.UUID `json:"autopilot_id"`
+}
+
+func (q *Queries) LockAutopilotTriggerForUpdate(ctx context.Context, arg LockAutopilotTriggerForUpdateParams) (AutopilotTrigger, error) {
+	row := q.db.QueryRow(ctx, lockAutopilotTriggerForUpdate, arg.ID, arg.AutopilotID)
+	var i AutopilotTrigger
+	err := row.Scan(
+		&i.ID,
+		&i.AutopilotID,
+		&i.Kind,
+		&i.Enabled,
+		&i.CronExpression,
+		&i.Timezone,
+		&i.NextRunAt,
+		&i.WebhookToken,
+		&i.Label,
+		&i.LastFiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provider,
+		&i.SigningSecret,
+		&i.EventFilters,
+		&i.PublishedByType,
+		&i.PublishedByID,
+		&i.CreatedByType,
+		&i.CreatedByID,
+		&i.ScheduleChangedAt,
+	)
+	return i, err
+}
+
 const pauseAutopilotsByArchivedProject = `-- name: PauseAutopilotsByArchivedProject :many
 UPDATE autopilot
 SET status = 'paused',
@@ -1756,6 +1884,64 @@ type PauseAutopilotsByArchivedProjectParams struct {
 // project leaves it paused for an explicit resume.
 func (q *Queries) PauseAutopilotsByArchivedProject(ctx context.Context, arg PauseAutopilotsByArchivedProjectParams) ([]Autopilot, error) {
 	rows, err := q.db.Query(ctx, pauseAutopilotsByArchivedProject, arg.WorkspaceID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Autopilot{}
+	for rows.Next() {
+		var i Autopilot
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Title,
+			&i.Description,
+			&i.AssigneeID,
+			&i.Status,
+			&i.ExecutionMode,
+			&i.IssueTitleTemplate,
+			&i.CreatedByType,
+			&i.CreatedByID,
+			&i.LastRunAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AssigneeType,
+			&i.ProjectID,
+			&i.PauseReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pauseAutopilotsByCreator = `-- name: PauseAutopilotsByCreator :many
+UPDATE autopilot
+SET status = 'paused',
+    pause_reason = 'member_removed',
+    updated_at = now()
+WHERE workspace_id = $1
+  AND created_by_type = 'member'
+  AND created_by_id = $2
+  AND status = 'active'
+RETURNING id, workspace_id, title, description, assignee_id, status, execution_mode, issue_title_template, created_by_type, created_by_id, last_run_at, created_at, updated_at, assignee_type, project_id, pause_reason
+`
+
+type PauseAutopilotsByCreatorParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// A departing member's automations stop with them: an automation whose
+// trigger another member owns would otherwise keep running the departed
+// member's prompt under that member's authority. The configuration is kept
+// so an admin can take it over and resume it.
+func (q *Queries) PauseAutopilotsByCreator(ctx context.Context, arg PauseAutopilotsByCreatorParams) ([]Autopilot, error) {
+	rows, err := q.db.Query(ctx, pauseAutopilotsByCreator, arg.WorkspaceID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -2033,7 +2219,7 @@ SET webhook_token = $2,
     updated_at = now()
 WHERE id = $1
   AND kind = 'webhook'
-RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id
+RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at
 `
 
 type RotateAutopilotTriggerWebhookTokenParams struct {
@@ -2067,6 +2253,7 @@ func (q *Queries) RotateAutopilotTriggerWebhookToken(ctx context.Context, arg Ro
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }
@@ -2230,7 +2417,7 @@ SET signing_secret = $2,
     updated_at = now()
 WHERE id = $1
   AND kind = 'webhook'
-RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id
+RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at
 `
 
 type SetAutopilotTriggerSigningSecretParams struct {
@@ -2266,51 +2453,7 @@ func (q *Queries) SetAutopilotTriggerSigningSecret(ctx context.Context, arg SetA
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
-	)
-	return i, err
-}
-
-const setAutopilotTriggerWebhookToken = `-- name: SetAutopilotTriggerWebhookToken :one
-UPDATE autopilot_trigger
-SET webhook_token = $2,
-    updated_at = now()
-WHERE id = $1
-RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id
-`
-
-type SetAutopilotTriggerWebhookTokenParams struct {
-	ID           pgtype.UUID `json:"id"`
-	WebhookToken pgtype.Text `json:"webhook_token"`
-}
-
-// Sets the webhook token at creation time. CreateAutopilotTrigger inserts the
-// row first (using its full 8-arg signature), then this query attaches the
-// token. Splitting the create + token-set keeps the existing CreateAutopilotTrigger
-// query usable by the schedule path without forcing every caller to think
-// about webhook_token.
-func (q *Queries) SetAutopilotTriggerWebhookToken(ctx context.Context, arg SetAutopilotTriggerWebhookTokenParams) (AutopilotTrigger, error) {
-	row := q.db.QueryRow(ctx, setAutopilotTriggerWebhookToken, arg.ID, arg.WebhookToken)
-	var i AutopilotTrigger
-	err := row.Scan(
-		&i.ID,
-		&i.AutopilotID,
-		&i.Kind,
-		&i.Enabled,
-		&i.CronExpression,
-		&i.Timezone,
-		&i.NextRunAt,
-		&i.WebhookToken,
-		&i.Label,
-		&i.LastFiredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Provider,
-		&i.SigningSecret,
-		&i.EventFilters,
-		&i.PublishedByType,
-		&i.PublishedByID,
-		&i.CreatedByType,
-		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }
@@ -2369,7 +2512,7 @@ func (q *Queries) TouchAutopilotTriggerFiredAt(ctx context.Context, id pgtype.UU
 const updateAutopilot = `-- name: UpdateAutopilot :one
 UPDATE autopilot SET
     title = COALESCE($2, title),
-    description = COALESCE($3, description),
+    description = $3,
     assignee_type = COALESCE($4, assignee_type),
     assignee_id = COALESCE($5::uuid, assignee_id),
     status = COALESCE($6, status),
@@ -2698,12 +2841,31 @@ UPDATE autopilot_trigger SET
     enabled = COALESCE($2::boolean, enabled),
     cron_expression = COALESCE($3, cron_expression),
     timezone = COALESCE($4, timezone),
+    -- Only schedule edits invalidate history. Renames, publisher changes
+    -- and the scheduler's own next_run_at writes must allow normal catch-up.
+    -- A timezone change counts only while the column is the effective zone:
+    -- a TZ=/CRON_TZ= cron prefix overrides it, except TZ=Local, which defers
+    -- to the column (robfig's Parser.Parse and service.parseCronSchedule).
+    -- The cron is unchanged whenever this branch decides, so the stored
+    -- value is the one that applies.
+    schedule_changed_at = CASE
+      WHEN kind = 'schedule' AND (
+        cron_expression IS DISTINCT FROM COALESCE($3, cron_expression)
+        OR (
+          (COALESCE(cron_expression, '') !~ '^(CRON_)?TZ='
+            OR COALESCE(cron_expression, '') ~ '^(CRON_)?TZ=Local ')
+          AND COALESCE(NULLIF(timezone, ''), 'UTC') IS DISTINCT FROM
+              COALESCE(NULLIF(COALESCE($4, timezone), ''), 'UTC')
+        )
+      ) THEN clock_timestamp()
+      ELSE schedule_changed_at
+    END,
     next_run_at = $5,
     label = COALESCE($6, label),
     event_filters = COALESCE($7, event_filters),
     updated_at = now()
 WHERE id = $1
-RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id
+RETURNING id, autopilot_id, kind, enabled, cron_expression, timezone, next_run_at, webhook_token, label, last_fired_at, created_at, updated_at, provider, signing_secret, event_filters, published_by_type, published_by_id, created_by_type, created_by_id, schedule_changed_at
 `
 
 type UpdateAutopilotTriggerParams struct {
@@ -2747,6 +2909,7 @@ func (q *Queries) UpdateAutopilotTrigger(ctx context.Context, arg UpdateAutopilo
 		&i.PublishedByID,
 		&i.CreatedByType,
 		&i.CreatedByID,
+		&i.ScheduleChangedAt,
 	)
 	return i, err
 }

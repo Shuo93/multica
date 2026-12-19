@@ -24,7 +24,7 @@
     "skip_existing": "이미 해봤습니다",
     "illustration": {
       "card1_actor_name": "나",
-      "card1_actor_initial": "N",
+      "card1_actor_initial": "나",
       "card1_body_prefix": " 짧은 출시 글 초안 작성해 줄래? ",
       "card1_body_suffix": "의 인터뷰 결과를 참고해줘.",
       "card1_mention_content": "@콘텐츠 에이전트",
@@ -216,7 +216,7 @@
   },
   "errors": {
     "skip_failed": "온보딩을 마치지 못했습니다",
-    "guide_failed": "런타임 안내 태스크를 만들지 못했습니다. 다시 시도해 주세요.",
+    "guide_failed": "설정 가이드를 만들 수 없습니다. 다시 시도해 주세요.",
     "mika_setup_failed": "Mika 워크스페이스를 시작하지 못했습니다"
   },
   "mika_intro": {
