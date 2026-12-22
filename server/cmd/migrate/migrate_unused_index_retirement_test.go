@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// MUL-11568: migrations 897–900 drop four indexes built for reads that no
-// longer exist or were never written. The reads that do touch these tables
+// MUL-11568: migrations 897–899 and 998 drop four indexes built for reads that
+// no longer exist or were never written. The reads that do touch these tables
 // must keep planning on the index that already serves them, and rollback must
 // rebuild valid copies.
 func TestUnusedIndexRetirement(t *testing.T) {
@@ -101,7 +101,7 @@ func TestUnusedIndexRetirement(t *testing.T) {
 		"897_drop_task_usage_hourly_workspace_agent_time_index",
 		"898_drop_issue_first_executed_at_index",
 		"899_drop_autopilot_run_status_index",
-		"900_drop_sys_cron_exec_failed_recent_index",
+		"998_drop_sys_cron_exec_failed_recent_index",
 	}
 	indexes := []string{
 		"idx_task_usage_hourly_workspace_agent_time",

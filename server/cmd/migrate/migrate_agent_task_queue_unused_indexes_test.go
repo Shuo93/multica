@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// MUL-11566: migrations 901–903 drop three agent_task_queue indexes that no
-// query enters through. The two lookups that filter on their columns must stay
-// on an index, and rollback must rebuild each one valid with its original
-// definition.
+// MUL-11566: migrations 902, 903 and 999 drop three agent_task_queue indexes
+// that no query enters through. The two lookups that filter on their columns
+// must stay on an index, and rollback must rebuild each one valid with its
+// original definition.
 func TestAgentTaskQueueUnusedIndexRetirement(t *testing.T) {
 	adminPool := openTestPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -60,9 +60,9 @@ func TestAgentTaskQueueUnusedIndexRetirement(t *testing.T) {
 	}
 
 	versions := []string{
-		"901_drop_agent_task_queue_originator_user_id_index",
 		"902_drop_agent_task_queue_escalation_for_index",
 		"903_drop_agent_task_wakeup_terminal_index",
+		"999_drop_agent_task_queue_originator_user_id_index",
 	}
 	indexes := []string{
 		"agent_task_queue_originator_user_id_idx",
