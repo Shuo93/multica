@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,10 +17,11 @@ import (
 // gatewayHeartbeatRequest is one POST /api/daemon/heartbeat body, in either
 // form, with the gateway probe only the single form carries.
 type gatewayHeartbeatRequest struct {
-	RuntimeID     string                        `json:"runtime_id"`
-	RuntimeIDs    []string                      `json:"runtime_ids"`
-	Reason        string                        `json:"reason"`
-	GatewayHealth *protocol.DaemonGatewayHealth `json:"gateway_health"`
+	RuntimeID       string                        `json:"runtime_id"`
+	RuntimeIDs      []string                      `json:"runtime_ids"`
+	Reason          string                        `json:"reason"`
+	GatewayHealth   *protocol.DaemonGatewayHealth `json:"gateway_health"`
+	RestartInstance *protocol.RestartInstance     `json:"restart_instance"`
 }
 
 // newGatewayHeartbeatServer records every heartbeat body. With old set, the
@@ -124,5 +126,33 @@ func TestHeartbeatRoundFallbackKeepsGatewayProbe(t *testing.T) {
 	}
 	if singles != 2 || probed != 1 {
 		t.Fatalf("%d single heartbeats carry %d gateway probes, want 2 and 1", singles, probed)
+	}
+}
+
+// TestHeartbeatRoundCarriesRestartInstance: a runtime heartbeated alone for
+// its gateway probe still reports the restart instance the server reads from
+// every heartbeat to offer a restart.
+func TestHeartbeatRoundCarriesRestartInstance(t *testing.T) {
+	t.Parallel()
+
+	requests, srv := newGatewayHeartbeatServer(t, false)
+	d := newHeartbeatTestDaemon(srv.URL, 15*time.Second, "rt-codex", "rt-swarm")
+	d.jiuwenSwarmGatewayHealth = map[string]*protocol.DaemonGatewayHealth{"rt-swarm": {Unavailable: true, ObservedAt: time.Now()}}
+	d.bootID = strings.Repeat("a", 32)
+
+	d.runHeartbeatRound(context.Background(), &heartbeatRoundState{interval: 15 * time.Second})
+
+	var singles int
+	for _, req := range requests() {
+		if len(req.RuntimeIDs) > 0 {
+			continue
+		}
+		singles++
+		if req.RestartInstance == nil || req.RestartInstance.ID != d.bootID {
+			t.Fatalf("single heartbeat = %+v, want restart instance %s", req, d.bootID)
+		}
+	}
+	if singles != 1 {
+		t.Fatalf("%d single heartbeats, want 1", singles)
 	}
 }
