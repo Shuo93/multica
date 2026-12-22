@@ -38,6 +38,38 @@ vi.mock("./rename-issue", async () => {
   };
 });
 
+function templateDialogStub(testId: string, name: string) {
+  return async () => {
+    const React = await import("react");
+    return {
+      [name]: ({
+        open,
+        onOpenChangeComplete,
+        data,
+      }: {
+        open?: boolean;
+        onOpenChangeComplete?: (open: boolean) => void;
+        data?: Record<string, unknown> | null;
+      }) => {
+        React.useEffect(() => {
+          captured.mounts += 1;
+        }, []);
+        captured.calls.push({ open, onOpenChangeComplete, data });
+        return (
+          <div
+            data-testid={testId}
+            data-open={String(open)}
+            data-data={JSON.stringify(data ?? null)}
+          />
+        );
+      },
+    };
+  };
+}
+
+vi.mock("./save-template", templateDialogStub("mock-save-template", "SaveTemplateModal"));
+vi.mock("./apply-template", templateDialogStub("mock-apply-template", "ApplyTemplateModal"));
+
 vi.mock("./limit-recovery-dialog", () => ({
   LimitRecoveryDialog: () => null,
 }));
@@ -117,5 +149,21 @@ describe("ModalRegistry exit animation retention", () => {
       staleComplete?.(false);
     });
     expect(screen.getByTestId("mock-rename-issue")).toHaveAttribute("data-open", "true");
+  });
+
+  it.each([
+    ["save-template", "mock-save-template"],
+    ["apply-template", "mock-apply-template"],
+  ] as const)("mounts %s with the open flag, its data and the exit callback", (modal, testId) => {
+    render(<ModalRegistry />);
+
+    act(() => {
+      useModalStore.getState().open(modal, { kind: "squad" });
+    });
+
+    const el = screen.getByTestId(testId);
+    expect(el).toHaveAttribute("data-open", "true");
+    expect(JSON.parse(el.getAttribute("data-data")!)).toEqual({ kind: "squad" });
+    expect(captured.calls.at(-1)?.onOpenChangeComplete).toBeTypeOf("function");
   });
 });

@@ -274,6 +274,41 @@ describe("SquadDetailPage", () => {
     expect(mocks.api.deleteSquad).toHaveBeenCalledWith("sq-1");
   });
 
+  it("saves the squad as a template from the more menu", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Save as template..." }));
+    expect(mocks.openModal).toHaveBeenCalledWith("save-template", {
+      kind: "squad",
+      sourceId: "sq-1",
+      sourceName: "Strike Team",
+    });
+  });
+
+  it("offers no template save for an archived squad", async () => {
+    const user = userEvent.setup();
+    seed({ ...SQUAD, archived_at: "2026-10-03T00:00:00Z" });
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Save as template..." })).toBeNull();
+  });
+
+  it("offers no template save to a guest", async () => {
+    const user = userEvent.setup();
+    seed(undefined, {
+      members: { data: [{ user_id: "creator", name: "Jiayuan", role: "guest" }] },
+    });
+    renderPage();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Save as template..." })).toBeNull();
+  });
+
   it("shows identity, members, instructions and recent work as sections", () => {
     renderPage();
 

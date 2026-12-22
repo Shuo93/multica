@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import {
   AlertCircle,
   Archive,
+  Bookmark,
   Copy,
   ExternalLink,
   RotateCcw,
@@ -17,6 +18,7 @@ import type { AgentPresenceDetail } from "@multica/core/agents";
 import { isArchivableAgent, isMikaAgent } from "@multica/core/onboarding";
 import { api } from "@multica/core/api";
 import { useWorkspaceId } from "@multica/core/hooks";
+import { useModalStore } from "@multica/core/modals";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { workspaceKeys } from "@multica/core/workspace/queries";
 import {
@@ -71,6 +73,7 @@ export function AgentRowActions({
 }: AgentRowActionsProps) {
   const { t } = useT("agents");
   const { t: tCommon } = useT("common");
+  const { t: tTemplates } = useT("templates");
   const paths = useWorkspacePaths();
   const intentNavigate = useIntentNavigate();
   const wsId = useWorkspaceId();
@@ -177,10 +180,24 @@ export function AgentRowActions({
           </DropdownMenuItem>
         )}
         {showDuplicate && (
-          <DropdownMenuItem render={<AppLink href={duplicateHref} />}>
-            <Copy className="h-3.5 w-3.5" />
-            {t(($) => $.row_actions.duplicate)}
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem render={<AppLink href={duplicateHref} />}>
+              <Copy className="h-3.5 w-3.5" />
+              {t(($) => $.row_actions.duplicate)}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() =>
+                useModalStore.getState().open("save-template", {
+                  kind: "agent",
+                  sourceId: agent.id,
+                  sourceName: agent.name,
+                })
+              }
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              {tTemplates(($) => $.entry.save_as_template)}
+            </DropdownMenuItem>
+          </>
         )}
         {showRestore && (
           <DropdownMenuItem onClick={handleRestore}>

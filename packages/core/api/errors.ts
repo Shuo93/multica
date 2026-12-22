@@ -36,3 +36,23 @@ export function errorCode(err: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** Returns the `error` string of a JSON error body; undefined when the server sent none. */
+export function errorMessage(err: unknown): string | undefined {
+  if (err instanceof ApiError && err.body && typeof err.body === "object") {
+    const message = (err.body as { error?: unknown }).error;
+    if (typeof message === "string" && message.length > 0) return message;
+  }
+  return undefined;
+}
+
+/** Returns the `params` object of a JSON error body; undefined when the server sent none. */
+export function errorParams(err: unknown): Record<string, unknown> | undefined {
+  if (err instanceof ApiError && err.body && typeof err.body === "object") {
+    const params = (err.body as { params?: unknown }).params;
+    if (params && typeof params === "object" && !Array.isArray(params)) {
+      return params as Record<string, unknown>;
+    }
+  }
+  return undefined;
+}

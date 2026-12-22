@@ -11,7 +11,7 @@ Creating an agent requires a working [runtime](/daemon-runtimes) first. The runt
 
 ## Creation flow
 
-On the workspace **Agents** page, click **New agent**, then go through three steps:
+On the workspace **Agents** page, open the **+** menu and choose **New agent**, then go through three steps:
 
 <Steps>
 <Step>
@@ -205,6 +205,32 @@ multica agent mcp add <agent-id> <server-id>
 Duplicating carries over most working configuration except the name, including instructions, conversation starters, skills, custom arguments, avatar, concurrency limit, and Access settings. The model, thinking level, and service tier come along too; if the original runtime is unavailable and the copy is forced onto another runtime, those three are cleared and must be re-selected.
 
 Environment variable values, MCP configuration, and workspace MCP server assignments are never copied and must be set again on the new agent.
+
+## Create from a template [#create-from-template]
+
+When a [template](/workspaces#templates) already holds the configuration you need, create the agent from it instead of filling in the form. Open the **+** menu on the workspace **Agents** page and choose **Create from template...**, or click **Use** next to the template under **Settings → Templates**. The wizard has three steps:
+
+<Steps>
+<Step>
+
+**Choose template.** Pick an agent template. The preview shows its skills and instructions.
+
+</Step>
+<Step>
+
+**Review contents.** Check the skills and instructions, and change the name if you don't want the template's name.
+
+</Step>
+<Step>
+
+**Bind runtimes.** Choose the runtime the new agent runs on. Only your online runtimes are listed, and you can optionally pick a model. If none of your runtimes is online, the wizard links to the Runtimes page. Qoder Cloud Agents runtimes cannot be chosen here: agents created from a template do not carry the configuration they require.
+
+</Step>
+</Steps>
+
+Click **Create**. The agent and its skills are created together: a skill that already exists in the workspace under the same name is reused, and if an active agent already has the name, a number is added to it. The result page links to the new agent and shows how each skill was handled. Skill links in the instructions and the conversation starters are saved in the template as `$<skill name>` tokens: a link to a skill the template carries is a link again in the new agent, and a reference to any other skill stays a token and remains plain text.
+
+The new agent's Access is **Only me**. A template carries no environment variables or MCP configuration, so set them on the new agent if it needs them.
 
 ## Creating with the CLI
 

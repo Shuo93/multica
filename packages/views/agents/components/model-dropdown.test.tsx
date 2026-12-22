@@ -88,6 +88,15 @@ describe("ModelDropdown", () => {
     discoveryKey += 1;
   });
 
+  it("shows the label it is given in place of the agent form's wording", () => {
+    const { container, unmount } = renderDropdown();
+    expect(container.querySelector("label")?.textContent).toBe("Model");
+    unmount();
+
+    const custom = renderDropdown({ label: "Default model (optional)" });
+    expect(custom.container.querySelector("label")?.textContent).toBe("Default model (optional)");
+  });
+
   it("keeps an overlong model id ellipsized inside the trigger instead of overflowing", () => {
     // Regression: the trigger label sits in a flex row; without min-w-0 the
     // flex item refuses to shrink below its content width, so hex-encoded

@@ -190,6 +190,7 @@ var workspaceDeletionManifest = map[string]workspaceDeleteAction{
 	"weixin_login_session":               workspaceDelete,
 	"weixin_account_state":               workspaceDelete,
 	"workspace_composio_connection":      workspaceDelete,
+	"workspace_template":                 workspaceDelete,
 	"remote_app_connection":              workspaceDelete, // team rows (owner_id = workspace) and personal rows made in the workspace
 	"lark_app_connection":                workspaceDelete, // team rows (owner_id = workspace) and personal rows made in the workspace
 	"remote_app_oauth_client":            workspaceDeleteKeep,

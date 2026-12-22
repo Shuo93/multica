@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Cloud, Loader2, Lock, Search } from "@multica/ui/icons";
 import { ProviderLogo } from "../../runtimes/components/provider-logo";
 import { ActorAvatar } from "../../common/actor-avatar";
@@ -39,6 +39,7 @@ export function RuntimePicker({
   onSelect,
   disabled = false,
   autoSelect = true,
+  label,
 }: {
   runtimes: RuntimeDevice[];
   runtimesLoading?: boolean;
@@ -51,6 +52,8 @@ export function RuntimePicker({
   disabled?: boolean;
   /** False when selecting also changes a live session's server-side binding. */
   autoSelect?: boolean;
+  /** Text of the visible label above the picker; defaults to the agent form's wording. */
+  label?: ReactNode;
 }) {
   const { t } = useT("agents");
   const [open, setOpen] = useState(false);
@@ -118,7 +121,7 @@ export function RuntimePicker({
     <div className="flex flex-col min-w-0">
       <div className="flex h-6 items-center justify-between">
         <Label className="text-caption text-muted-foreground">
-          {t(($) => $.create_dialog.runtime_label)}
+          {label ?? t(($) => $.create_dialog.runtime_label)}
         </Label>
         {hasOtherRuntimes && (
           // These are not just a view filter: changing tab re-selects the first

@@ -324,6 +324,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args`는 JSON 배열이며 실행 인수의 맨 끝에 붙습니다. 모델은 `--model`로 고르세요. 사용자 지정 인수 안의 `--model`을 거부하는 도구도 있습니다.
 - 에이전트를 호출할 수 있는 사람은 `--permission-mode`로 정합니다. `private`은 소유자만, `public_to`는 `--public-to-workspace` 또는 `--public-to-member <user-id>`와 함께 씁니다. `--visibility private|workspace`는 예전 방식이며 `--permission-mode`로 변환됩니다. 둘 다 지정하면 `--permission-mode`가 우선합니다. Multica Cloud에서 `--public-to-member`를 쓰려면 Business 요금제가 필요합니다. [요금제와 결제](/billing#business-features)를 참고하세요.
 
+에이전트나 스쿼드의 구성을 재사용하려면 [템플릿](/workspaces#templates)으로 저장한 뒤 나중에 템플릿을 적용하세요. `apply`는 스킬, 에이전트, 스쿼드를 한 번에 만들고, JSON 출력에 각 ID를 담습니다.
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>`에는 템플릿의 ID나 정확한 이름을 지정합니다. 템플릿 이름은 고유하지 않으므로, 같은 이름의 템플릿이 여러 개면 명령이 각 ID를 보여 줍니다. 그중 하나를 지정해 다시 실행하세요. `--name`을 생략하면 `apply`가 만드는 스쿼드나 에이전트의 이름은 템플릿 이름입니다. 출력의 안내는 서버의 영어 문장을 그대로 보여 줍니다. 요청이 실패했을 때 400, 409, 413은 서버의 영어 설명을 보여 줍니다. 403에서는 `save`, `import`, `apply`, `delete`가 서버의 설명을 보여 주고, `list`, `show`, `export`는 CLI 자체의 권한 안내를 보여 줍니다. 화면에서는 같은 안내와 실패 사유가 사용 중인 언어로 표시됩니다.
+
 ### 에이전트 실행 기록
 
 `multica agent tasks <agent-id> --limit 200`은 최신 실행 페이지를 반환합니다. 기본 및 최대 페이지 크기는 200입니다. 실행 기록이 더 있으면 stderr에 커서가 출력되며, 이를 그대로 `--before '<cursor>'`에 넘겨 다음 페이지를 읽습니다. `--output json`은 배열 출력을 유지하며 해당 페이지의 사용량만 포함합니다.
@@ -454,7 +464,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | 워크스페이스 퀵 액션 관리 및 실행 |
 | `view` | 저장된 뷰를 읽고 뷰에 보이는 태스크 나열 |
 | `doc` | 워크스페이스 문서와 폴더를 검색, 조회, 편집하고 문서 토론에 답글을 달며 기록을 확인하고 복원 |
-| `agent`, `skill`, `squad` | 에이전트, 스킬, 스쿼드 관리 |
+| `agent`, `skill`, `squad`, `template` | 에이전트, 스킬, 스쿼드, 템플릿 관리 |
 | `autopilot` | 자동화, 트리거, 실행 기록 관리 |
 | `workspace` | 워크스페이스 생성, 확인, 전환 및 멤버 초대 |
 | `repo` | 워크스페이스 저장소 관리 및 로컬 checkout |
@@ -599,6 +609,13 @@ CLI 설정 파일에는 사용자를 대신해 Multica에 접근할 수 있는 t
 | | `briefs <squad>` | 각 에이전트 멤버가 받는 스쿼드 내용 보기. 스쿼드를 관리할 권한 필요 | `--agent`(이름 또는 ID) |
 | | `member list/add/set-role/remove` | 스쿼드 멤버 관리 | |
 | | `activity <issue-id> <outcome>` | 리더 평가 기록 | |
+| `template` | `list` | 템플릿 목록 보기 | `--kind`(`agent` 또는 `squad`) |
+| | `show <template>` | 템플릿의 세부 정보와 내용 미리보기 표시 | |
+| | `save` | 기존 에이전트나 스쿼드를 템플릿으로 저장 | `--from-agent` / `--from-squad` 중 정확히 하나(이름 또는 ID); `--name`, `--description` |
+| | `import` | `.squad` 패키지 파일을 템플릿으로 가져오기. 템플릿을 적용하기 전에는 아무것도 만들어지지 않음 | `--file`(필수), `--name` |
+| | `export <template>` | 템플릿의 `.squad` 패키지를 파일로 내보내기 | `--out`(기본 `./<name>.squad`) |
+| | `apply <template>` | 템플릿의 스킬, 에이전트, 스쿼드를 한 번에 만들기 | `--runtime-id`(필수), `--model`, `--name`(기본값: 템플릿 이름), `--skill-conflict`(`reuse`, `rename`, `fail`; 기본 `reuse`), `--agent-name-conflict`(`rename`, `fail`; 기본 `rename`) |
+| | `delete <template>` | 템플릿 삭제. 템플릿으로 만든 에이전트, 스킬, 스쿼드는 유지됨 | |
 | `chat` | `history`, `thread [id]` | 에이전트가 현재 처리 중인 외부 채팅 대화 읽기 | `--limit`, `--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | 현재 채팅 실행의 후속 작업 관리. [채팅 웨이크업](#chat-wakeups) 참고 | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | 읽음으로 표시하지 않고 [알림 목록 보기](/inbox). `--archived` 또는 `--snoozed`는 해당 목록을 보여 줌 | `--unread`, `--issue`, `--since` (RFC 3339 / `2h` / `1d` / `1w`), `--project`, `--type`, `--output` (`table` 또는 `json`); `--archived`는 모든 페이지를 읽음 |

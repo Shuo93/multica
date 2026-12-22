@@ -426,6 +426,9 @@ deleted_chat_wakeups AS (
 deleted_agent_builder_drafts AS (
     DELETE FROM agent_builder_draft WHERE workspace_id = $1
 ),
+deleted_workspace_templates AS (
+    DELETE FROM workspace_template WHERE workspace_id = $1
+),
 deleted_comment_idempotency_receipts AS (
     DELETE FROM comment_idempotency_receipt WHERE comment_idempotency_receipt.workspace_id = $1
 ),

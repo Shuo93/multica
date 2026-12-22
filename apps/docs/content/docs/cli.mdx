@@ -324,6 +324,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args` is a JSON array placed at the end of the launch arguments. Choose the model with `--model`; some tools reject `--model` inside custom arguments.
 - `--permission-mode` controls who can invoke the agent: `private` for the owner only, or `public_to` with `--public-to-workspace` or `--public-to-member <user-id>`. `--visibility private|workspace` is the older form and maps onto `--permission-mode`; when both are given, `--permission-mode` wins. On Multica Cloud, `--public-to-member` requires the Business plan; see [Plans and billing](/billing#business-features).
 
+To reuse an agent's or squad's configuration, save it as a [template](/workspaces#templates) and apply the template later. `apply` creates the skills, agents, and squad in one step, and its JSON output carries their IDs:
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>` is a template ID or an exact name. Template names are not unique, so when several templates share a name, the command lists their IDs and you rerun it with one of them. Without `--name`, `apply` gives the new squad or agent the template's name. Notices in the output are English sentences from the server, printed as they are. A failed request shows the server's English reason for 400, 409, and 413 responses. For a 403, `save`, `import`, `apply`, and `delete` show the server's reason, while `list`, `show`, and `export` show the CLI's own permission message. The web interface shows the same notices and failure reasons in your language.
+
 ### Agent run history
 
 `multica agent tasks <agent-id> --limit 200` returns the newest page of runs.
@@ -463,7 +473,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | Manage and run workspace quick actions |
 | `view` | Read saved issue views and list the issues a view shows |
 | `doc` | Search, read, and edit workspace docs and folders; reply in doc discussions; view and restore history |
-| `agent`, `skill`, `squad` | Manage agents, skills, and squads |
+| `agent`, `skill`, `squad`, `template` | Manage agents, skills, squads, and templates |
 | `autopilot` | Manage automations, triggers, and run history |
 | `workspace` | Create, view, and switch workspaces, and invite members |
 | `repo` | Manage workspace repositories and check them out locally |
@@ -616,6 +626,13 @@ Migration from CSV parsing: replace `--attachment a,b` with `--attachment a --at
 | | `briefs <squad>` | Show the squad context each agent member receives; requires permission to manage the squad | `--agent` (name or ID) |
 | | `member list/add/set-role/remove` | Manage squad members | |
 | | `activity <issue-id> <outcome>` | Record a leader evaluation | |
+| `template` | `list` | List templates | `--kind` (`agent` or `squad`) |
+| | `show <template>` | Show a template's details and content preview | |
+| | `save` | Save an existing agent or squad as a template | Exactly one of `--from-agent` / `--from-squad` (name or ID); `--name`, `--description` |
+| | `import` | Import a `.squad` package file as a template. Nothing is created until the template is applied | `--file` (required), `--name` |
+| | `export <template>` | Write a template's `.squad` package to a file | `--out` (default `./<name>.squad`) |
+| | `apply <template>` | Create the template's skills, agents, and squad in one step | `--runtime-id` (required), `--model`, `--name` (default: the template's name), `--skill-conflict` (`reuse`, `rename`, `fail`; default `reuse`), `--agent-name-conflict` (`rename`, `fail`; default `rename`) |
+| | `delete <template>` | Delete a template. Agents, skills, and squads created from it stay | |
 | `chat` | `history`, `thread [id]` | Read the external chat session an agent is currently handling | `--limit`, `--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | Manage follow-ups in the current chat run; see [Chat wakeups](#chat-wakeups) | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | [List your notifications](/inbox) without marking them read; `--archived` or `--snoozed` lists those instead | `--unread`, `--issue`, `--since` (RFC 3339 / `2h` / `1d` / `1w`), `--project`, `--type`, `--output` (`table` or `json`); `--archived` reads every page |

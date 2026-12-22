@@ -99,6 +99,12 @@ O proprietário do agente e os `owner` e `admin` do espaço de trabalho podem ar
 
 Arquivar libera o nome do agente, então um novo agente pode reutilizá-lo. Se um agente não arquivado estiver usando esse nome quando você restaurar, renomeie um dos dois primeiro.
 
+## Templates [#templates]
+
+Um [template](/workspaces#templates) guarda a configuração de um agente para que o mesmo agente possa ser criado de novo, neste espaço de trabalho ou em outro. Para salvar um, abra o menu da linha do agente ou o menu da página de detalhes e escolha **Save as template...**. O template mantém as instruções, a descrição, as sugestões de conversa, o avatar de emoji e as skills anexadas ao agente. Os links de skill nas instruções e nas sugestões de conversa são guardados como tokens `$<nome da skill>`: um link para uma dessas skills volta a ser link quando o template é usado, e uma referência a outra skill continua como token e permanece como texto simples. O runtime e o modelo são escolhidos quando o template é usado; as variáveis de ambiente e a configuração de MCP devem ser definidas de novo no novo agente.
+
+Para criar um agente a partir de um template, abra o menu **+** na página **Agentes** e escolha **Create from template...**. Veja [Criar a partir de um template](/agents-create#create-from-template).
+
 ## Próximos passos
 
 - [Criar e configurar um agente](/agents-create) — preencha a configuração manualmente ou deixe a IA redigir o rascunho.
@@ -106,3 +112,4 @@ Arquivar libera o nome do agente, então um novo agente pode reutilizá-lo. Se u
 - [Squads](/squads) — deixe um líder escolher o membro certo para o trabalho.
 - [Daemon e runtimes](/daemon-runtimes) — onde os agentes realmente são executados.
 - [Compartilhar um pool de agentes com a equipe](/team-agent-pool) — Acesso, compartilhamento de runtimes, squads e passagens de revisão para toda a equipe.
+- [Templates](/workspaces#templates) — salve a configuração de um agente ou squad e crie tudo de novo em uma etapa.

@@ -57,6 +57,7 @@ vi.mock("./labels-tab", stub("LabelsTab"));
 vi.mock("../../workflows/workflows-tab", stub("WorkflowsTab"));
 vi.mock("./properties-tab", stub("PropertiesTab"));
 vi.mock("./quick-actions-tab", stub("QuickActionsTab"));
+vi.mock("./templates-tab", stub("TemplatesTab"));
 vi.mock("./keyboard-shortcuts-tab", stub("KeyboardShortcutsTab"));
 vi.mock("./plugins-tab", stub("PluginsTab"));
 vi.mock("./mcp-tab", stub("McpTab"));
@@ -382,6 +383,7 @@ describe("SettingsPage information architecture", () => {
       "Personal",
       "Workspace",
       "Issues & workflow",
+      "Team",
       "Connections & extensions",
     ]);
     const personal = within(nav()).getByRole("region", { name: "Personal" });
@@ -392,6 +394,8 @@ describe("SettingsPage information architecture", () => {
     expect(within(workspace).getByRole("link", { name: "Members" })).toBeInTheDocument();
     const issues = within(nav()).getByRole("region", { name: "Issues & workflow" });
     expect(within(issues).getByRole("link", { name: "Workflows" })).toBeInTheDocument();
+    const team = within(nav()).getByRole("region", { name: "Team" });
+    expect(within(team).getByRole("link", { name: "Templates" })).toBeInTheDocument();
     const connections = within(nav()).getByRole("region", { name: "Connections & extensions" });
     for (const name of ["Code", "Messaging", "MCP servers", "Multica MCP"]) {
       expect(within(connections).getByRole("link", { name })).toBeInTheDocument();
@@ -473,6 +477,21 @@ describe("SettingsPage information architecture", () => {
     expect(within(labels).queryByLabelText(/Only owners/)).toBeNull();
     const multicaMcp = screen.getByRole("link", { name: "Multica MCP" });
     expect(within(multicaMcp).queryByLabelText(/Only owners/)).toBeNull();
+    const templates = screen.getByRole("link", { name: "Templates" });
+    expect(within(templates).queryByLabelText(/Only owners/)).toBeNull();
+  });
+
+  it("mounts Templates from its tab address for a member", () => {
+    shell.role = "member";
+    navigationState.search = "tab=templates";
+
+    renderWithI18n(<SettingsPage />);
+
+    expect(screen.getByText("TemplatesTab")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Templates" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("places platform settings in a device group", () => {
@@ -558,6 +577,18 @@ describe("SettingsPage search", () => {
       { target: { value: "plugins" } },
     );
     expect(screen.getByText("No matching settings")).toBeInTheDocument();
+  });
+
+  it("finds the Templates page by name", () => {
+    renderWithI18n(<SettingsPage />);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), {
+      target: { value: "template" },
+    });
+    const results = screen.getByRole("listbox", { name: "Search settings" });
+    fireEvent.click(within(results).getByRole("option", { name: /Templates/ }));
+
+    expect(push).toHaveBeenCalledWith("/acme/settings?tab=templates");
   });
 
   it("hides owner-only and manager-only anchors from plain members", () => {

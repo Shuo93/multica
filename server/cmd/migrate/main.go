@@ -537,6 +537,8 @@ var concurrentIndexCleanups = map[string]string{
 	"955_project_checkin_due_index":                             "idx_project_checkin_due",
 	"962_github_pr_local_open_workspace_index":                  "idx_github_pull_request_local_open_workspace",
 	"963_activity_log_unlinked_workspace_index":                 "idx_activity_log_unlinked_workspace",
+	"996_workspace_template_kind_idx":                           "workspace_template_workspace_kind_idx",
+	"997_workspace_template_created_idx":                        "workspace_template_workspace_created_idx",
 }
 
 // concurrentDownIndexCleanups covers every migration whose down direction

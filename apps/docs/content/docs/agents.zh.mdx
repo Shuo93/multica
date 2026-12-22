@@ -99,6 +99,12 @@ import { AgentAccessDemo } from "@/components/demos/agent-access-demo";
 
 归档会释放智能体的名称，新智能体可以使用同名。恢复时如果已有未归档的智能体使用了这个名称，需要先重命名其中一个。
 
+## 模板 [#templates]
+
+[模板](/workspaces#templates)保存智能体的配置，让同一个智能体可以在本工作区或另一个工作区里再次创建。保存时，打开智能体的行菜单或详情页的菜单，选择 **保存为模板...**。模板保留指令、描述、对话开场建议、表情头像和智能体绑定的 skill。指令和对话开场建议里的 skill 链接保存为 `$<skill 名>` 记号，指向这些 skill 的链接在使用模板时恢复为链接；指向其他 skill 的引用在使用模板后保留为文字，不会变成 skill 链接。运行时和模型在使用模板时选择；环境变量和 MCP 配置需要在创建出的智能体上重新设置。
+
+用模板创建智能体时，在 **智能体** 页面打开 **+** 菜单，选择 **从模板创建...**。见[从模板创建智能体](/agents-create#create-from-template)。
+
 ## 接下来
 
 - [创建和配置智能体](/agents-create) — 自己填写配置，或让 AI 帮你写草稿。
@@ -106,3 +112,4 @@ import { AgentAccessDemo } from "@/components/demos/agent-access-demo";
 - [小队](/squads) — 让队长根据任务选择合适的成员。
 - [守护进程与运行时](/daemon-runtimes) — 了解智能体实际在哪里执行。
 - [团队共享智能体池](/team-agent-pool) — 面向整个团队的 Access、运行时共享、小队和审查交接。
+- [模板](/workspaces#templates) — 保存智能体或小队的配置，一步重新创建。

@@ -315,6 +315,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args` 是 JSON 陣列，排在啟動引數的最後。選模型用 `--model`，部分工具會拒絕出現在自定義引數裡的 `--model`。
 - 誰能呼叫 AI 代理用 `--permission-mode`：`private` 只有所有者，`public_to` 配合 `--public-to-workspace` 或 `--public-to-member <user-id>`。`--visibility private|workspace` 是舊寫法，會對映到 `--permission-mode`；兩者同時給出時以 `--permission-mode` 為準。在 Multica Cloud 上，`--public-to-member` 需要 Business 套餐，見[套餐與計費](/billing#business-features)。
 
+想複用 AI 代理或小隊的配置時，可以把它儲存為[模板](/workspaces#templates)，之後再用模板建立。`apply` 一步建立 skill、AI 代理和小隊，JSON 輸出裡帶有它們的 ID：
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>` 是模板的 ID 或完整名稱。模板名稱不唯一，多個模板同名時，命令會列出它們的 ID，改用其中一個 ID 重新執行即可。不帶 `--name` 時，`apply` 建立的小隊或 AI 代理使用模板的名稱。輸出裡的提示是伺服器的英文原句，命令列原樣列印。請求失敗時，400、409 和 413 顯示伺服器的英文說明。遇到 403 時，`save`、`import`、`apply` 和 `delete` 顯示伺服器的說明，`list`、`show` 和 `export` 顯示命令列自帶的權限提示。介面上會依目前的語言顯示同樣的提示和失敗原因。
+
 ### AI 代理執行記錄
 
 `multica agent tasks <agent-id> --limit 200` 返回最新一頁執行記錄。預設與最大分頁大小都是 200。還有更多執行記錄時，stderr 會印出一個 cursor；原樣帶入 `--before '<cursor>'` 即可讀取下一頁。`--output json` 維持陣列輸出，且只包含該頁的用量。
@@ -445,7 +455,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | 管理並執行工作區快捷操作 |
 | `view` | 讀取儲存的檢視，列出檢視裡的任務 |
 | `doc` | 搜尋、讀取和編輯知識庫中的文件和資料夾；在文件討論裡回覆；查看和還原歷史版本 |
-| `agent`、`skill`、`squad` | 管理 AI 代理、skill 和小隊 |
+| `agent`、`skill`、`squad`、`template` | 管理 AI 代理、skill、小隊和模板 |
 | `autopilot` | 管理自動化、觸發器和執行歷史 |
 | `workspace` | 建立、檢視、切換工作區和邀請成員 |
 | `repo` | 管理工作區倉庫，並把倉庫檢出到本機 |
@@ -590,6 +600,13 @@ CLI 配置檔案包含可代表你訪問 Multica 的令牌。不要提交到倉�
 | | `briefs <squad>` | 查看每個 AI 代理成員實際收到的小隊內容；需要有管理該小隊的權限 | `--agent`（名稱或 ID） |
 | | `member list/add/set-role/remove` | 管理小隊成員 | |
 | | `activity <issue-id> <outcome>` | 記錄隊長評價 | |
+| `template` | `list` | 列出模板 | `--kind`（`agent` 或 `squad`） |
+| | `show <template>` | 顯示模板詳情和內容預覽 | |
+| | `save` | 把現有 AI 代理或小隊儲存為模板 | `--from-agent` / `--from-squad` 二選一（名稱或 ID）；`--name`、`--description` |
+| | `import` | 把 `.squad` 套件檔案匯入為模板。使用模板之前不會建立任何內容 | `--file`（必填）、`--name` |
+| | `export <template>` | 把模板的 `.squad` 套件寫入檔案 | `--out`（預設 `./<名稱>.squad`） |
+| | `apply <template>` | 一步建立模板中的 skill、AI 代理和小隊 | `--runtime-id`（必填）、`--model`、`--name`（預設取模板名稱）、`--skill-conflict`（`reuse`、`rename`、`fail`；預設 `reuse`）、`--agent-name-conflict`（`rename`、`fail`；預設 `rename`） |
+| | `delete <template>` | 刪除模板。用它建立的 AI 代理、skill 和小隊會保留 | |
 | `chat` | `history`、`thread [id]` | 讀取 AI 代理當前正在處理的外部聊天會話 | `--limit`、`--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | 管理目前聊天執行的跟進；見[聊天喚醒](#chat-wakeups) | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | [列出通知](/inbox)，不標為已讀；`--archived` 或 `--snoozed` 改為列出封存或稍後提醒的內容 | `--unread`、`--issue`、`--since`（RFC 3339、`2h`、`1d`、`1w`）、`--project`、`--type`、`--output`（`table` 或 `json`）；`--archived` 讀取全部分頁 |

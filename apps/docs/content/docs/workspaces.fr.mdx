@@ -14,7 +14,7 @@ Un espace de travail est la frontière de plus haut niveau de Multica. Les membr
 | **Travail** | Tâches, projets, commentaires, pièces jointes, historique des exécutions |
 | **Équipe** | Membres, rôles, invitations |
 | **Agents** | Configuration des agents, skills, runtimes, automatisations |
-| **Paramètres partagés** | Contexte, étiquettes, [propriétés personnalisées](/issues#propriétés-personnalisées), intégrations |
+| **Paramètres partagés** | Contexte, étiquettes, [propriétés personnalisées](/issues#propriétés-personnalisées), intégrations, [templates](#templates) |
 
 Le **Contexte** est fourni à chaque agent de l'espace de travail — c'est l'endroit où placer les informations générales sur l'équipe, les conventions produit et les exigences durables. Les exigences ponctuelles d'une exécution ont leur place dans la tâche correspondante.
 
@@ -37,6 +37,25 @@ Le créateur devient automatiquement `owner`.
 <Callout type="warning">
 Après un changement de préfixe des tâches, chaque tâche passe immédiatement au nouveau numéro (`MUL-5` devient `NEW-5`), mais les anciens numéros figurant dans les PR, les noms de branches et l'historique des discussions ne sont pas mis à jour.
 </Callout>
+
+## Templates [#templates]
+
+Un template enregistre la configuration d'un [agent](/agents) ou d'un [squad](/squads) afin que la même mise en place puisse être recréée dans cet espace de travail ou dans un autre. Les templates de l'espace de travail sont listés sous **Paramètres → Templates**.
+
+Un template contient les noms, descriptions, instructions, amorces de conversation, avatars emoji, rôles au sein du squad, mode de collaboration et skills avec leurs fichiers. Le runtime et le modèle sont choisis lorsque le template est appliqué ; les variables d'environnement, la configuration MCP et les autres identifiants ne font pas partie du template et doivent être fournis de nouveau sur les nouveaux agents. Un template emporte uniquement les skills rattachés à ses membres. Les liens de skill présents dans les instructions et les amorces de conversation sont enregistrés sous la forme `$<nom du skill>` : un lien vers un skill que le template contient redevient un lien lorsque le template est appliqué, et une référence à un autre skill reste un jeton et demeure du texte simple.
+
+Sous **Paramètres → Templates**, vous pouvez :
+
+- **Trouver un template** : filtrer la liste par agents ou squads, rechercher par nom et cliquer sur le nom d'un template pour prévisualiser ses membres, ses skills et ses instructions.
+- **Import template** : téléverser un paquet `.squad` ou `.zip`. L'import ajoute le template à la liste et ne crée rien tant que le template n'est pas utilisé.
+- **Save from existing** : choisir un agent ou un squad de cet espace de travail et enregistrer sa configuration comme template.
+- **Use** : créer l'agent ou le squad à partir du template. Voir [Créer à partir d'un template](/agents-create#create-from-template) et la page [Squads](/squads#templates).
+- **Export** : télécharger le template sous forme de paquet `.squad`. Les instructions et les fichiers de skill sont inclus tels quels ; vérifiez-les avant de partager le fichier. Le paquet contient le contenu et le nom du template, pas sa description ni son nombre d'utilisations : une fois le paquet importé, le template prend la description du paquet et son nombre d'utilisations repart à 0.
+- **Rename & describe** et **Delete**, dans le menu **⋯** de la ligne : renommer un template renomme aussi le paquet qu'il contient, donc un paquet exporté ensuite est importé sous le nouveau nom ; supprimer un template laisse en place les agents, skills et squads qui en ont été créés.
+
+Chaque membre de l'espace de travail peut enregistrer, importer, utiliser et exporter des templates. Seul le membre qui a créé un template (en l'enregistrant ou en l'important), ainsi que les `owner` et `admin` de l'espace de travail, peut le renommer ou le supprimer. Les invités n'ont pas accès aux templates.
+
+Un paquet de template peut peser jusqu'à 16 MiB et contenir au plus 50 agents, 100 skills et 500 fichiers.
 
 ## Changer d'espace de travail et le quitter
 

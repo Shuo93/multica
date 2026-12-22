@@ -33,7 +33,7 @@ var workspaceFencedTables = []string{
 	"issue_label", "issue_reaction", "lark_binding_token", "lark_installation",
 	"member", "notification_preference", "pinned_item", "project",
 	"project_resource", "skill", "squad", "task_token", "webhook_delivery",
-	"workspace_invitation",
+	"workspace_invitation", "workspace_template",
 }
 
 // workspaceFenceExemptions are inserts fenced through another row that

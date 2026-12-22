@@ -201,6 +201,11 @@ func seedEveryWorkspaceFencedTable(t *testing.T, fx *testutil.Fixture) {
 		{"workspace_invitation", testutil.Cols{
 			"workspace_id": ws, "inviter_id": user, "invitee_email": "residue-" + suffix + "@example.com", "role": "member",
 		}},
+		{"workspace_template", testutil.Cols{
+			"id": testutil.Raw("gen_random_uuid()"), "workspace_id": ws, "kind": "squad", "name": "Residue template",
+			"source_type": "file", "package": []byte("PK\x03\x04residue"), "package_digest": "residue", "size_bytes": 11,
+			"created_by": user,
+		}},
 	}
 	for _, row := range rows {
 		fx.Insert(t, row.table, row.cols)

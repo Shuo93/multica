@@ -727,12 +727,14 @@
       "channels": "訊息渠道",
       "workflows": "工作流",
       "voice_input": "語音輸入",
-      "multica_mcp": "Multica MCP"
+      "multica_mcp": "Multica MCP",
+      "templates": "Templates"
     },
     "groups": {
       "personal": "個人",
       "workspace": "工作區",
       "issues": "任務與工作流",
+      "team": "Team",
       "connections": "連線與擴充套件",
       "device": "本裝置"
     },

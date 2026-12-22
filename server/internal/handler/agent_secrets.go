@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"log/slog"
 
@@ -135,6 +136,58 @@ func (h *Handler) sealAgentCustomArgs(workspaceID pgtype.UUID, raw []byte) ([]by
 // document stores NULL in both.
 func (h *Handler) sealAgentMcpConfig(workspaceID pgtype.UUID, raw []byte) ([]byte, []byte, error) {
 	return h.AgentSecrets.Write(agentsecret.FieldAgentMcpConfig, workspaceID, raw, nil)
+}
+
+// agentSecretFields names the secret-bearing fields that hold a value on a, in
+// a fixed order: custom_env, custom_args and mcp_config when either column of
+// the pair holds more than the empty document, runtime_config when the column
+// is neither empty nor {}. It reports presence only: no value is opened,
+// decoded or counted.
+func agentSecretFields(a db.Agent) []string {
+	var fields []string
+	if len(a.CustomEnvSealed) > 0 || holdsMoreThan(a.CustomEnv, agentEnvPlaceholder) {
+		fields = append(fields, "custom_env")
+	}
+	if len(a.CustomArgsSealed) > 0 || holdsMoreThan(a.CustomArgs, agentArgsPlaceholder) {
+		fields = append(fields, "custom_args")
+	}
+	if len(a.McpConfigSealed) > 0 || holdsMoreThan(a.McpConfig, nil) {
+		fields = append(fields, "mcp_config")
+	}
+	if holdsMoreThan(a.RuntimeConfig, []byte("{}")) {
+		fields = append(fields, "runtime_config")
+	}
+	return fields
+}
+
+func holdsMoreThan(raw, empty []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && !bytes.Equal(trimmed, empty)
+}
+
+// newAgentParamsWithoutSecrets returns the CreateAgentParams an agent created
+// without custom_env, custom_args or mcp_config stores in those six columns.
+func (h *Handler) newAgentParamsWithoutSecrets(workspaceID pgtype.UUID) (db.CreateAgentParams, error) {
+	customEnv, customEnvSealed, err := h.sealAgentCustomEnv(workspaceID, agentEnvPlaceholder)
+	if err != nil {
+		return db.CreateAgentParams{}, err
+	}
+	customArgs, customArgsSealed, err := h.sealAgentCustomArgs(workspaceID, agentArgsPlaceholder)
+	if err != nil {
+		return db.CreateAgentParams{}, err
+	}
+	mcpConfig, mcpConfigSealed, err := h.sealAgentMcpConfig(workspaceID, nil)
+	if err != nil {
+		return db.CreateAgentParams{}, err
+	}
+	return db.CreateAgentParams{
+		CustomEnv:        customEnv,
+		CustomEnvSealed:  customEnvSealed,
+		CustomArgs:       customArgs,
+		CustomArgsSealed: customArgsSealed,
+		McpConfig:        mcpConfig,
+		McpConfigSealed:  mcpConfigSealed,
+	}, nil
 }
 
 // sealWorkspaceMcpServerConfig returns the (config, config_sealed) pair.

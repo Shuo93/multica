@@ -135,6 +135,24 @@ AI 代理成員在分配給本小隊的任務上領取執行時，Multica 會在
 - **在應用程式中匯出**：從小隊列表的操作選單或小隊詳情頁開啟 **匯出小隊**，勾選要包含的成員與關聯 skill，下載 `.squad` 套件，或透過 **複製到工作區** 直接切換至目標工作區開始匯入。
 - **交由 AI 代理匯入**：點擊小隊頁右上角的 **+** 並選擇 **匯入小隊**，上傳 `.squad`/`.zip` 套件、選擇包含 `SQUAD.md` 的本機資料夾，或貼上公開 GitHub 連結，選擇執行代理並填寫選填的客製化需求。Multica 會建立一項指派給該代理的任務，由代理讀取設定、在需要時確認執行環境或成員對應，並重建 skill、AI 代理與小隊。
 
+## 模板 [#templates]
+
+[模板](/workspaces#templates)把小隊儲存為 `.squad` 套件，讓同一個小隊可以直接再次建立，不必逐一新增成員。
+
+儲存時，開啟小隊的行選單或詳情頁的選單，選擇 **Save as template...**。模板保留隊長、其他 AI 代理成員及其角色、小隊指令、協作方式和成員的 skill。模板只攜帶繫結給成員的 skill。指令裡的 skill 連結會儲存為 `$<skill 名>` 記號，指向模板所帶 skill 的連結在套用模板後恢復為連結；指向其他 skill 的引用在套用後保留為文字，不會變成 skill 連結。無權存取的成員和受限 skill 不會進入模板，對話方塊會分別說明有多少；已歸檔且不是隊長的成員會列出名稱；來源 AI 代理設定過環境變數或 MCP 配置的成員，每個成員各有一則提示，列出需要重新填寫的設定項。儲存小隊需要你有權存取它的隊長。
+
+用模板建立小隊時，在小隊頁開啟 **+** 選單，選擇 **Create from template...**；也可以在 **設定 → Templates** 中點擊模板旁的 **Use**：
+
+1. **選擇模板。** 選取一個小隊模板，預覽會顯示它的成員、角色、skill 和指令。
+2. **確認內容。** 檢查將要建立的內容；不想沿用模板的名稱時，可以在這裡修改新小隊的名稱。
+3. **繫結執行時。** 為新 AI 代理選擇預設執行時，也可以指定模型。某個成員需要使用其他執行時時，勾選 **Override runtimes for individual members**，再為該成員選擇。這一步不能選擇 Qoder Cloud Agents 執行時：用模板建立的 AI 代理不帶這類執行時要求的配置。
+
+點選 **Create**。Multica 會一起建立 skill、每個 AI 代理成員和小隊；任何一步失敗都不會建立任何內容。結果頁會連結到小隊和每個新 AI 代理，顯示每個 skill 的處理結果，並列出改名、複用等提示。
+
+新建立的 AI 代理只有你自己可以執行，並且不帶環境變數和 MCP 配置。模板裡的人類成員只是預留位置，不會被加入新小隊，需要時請在建立後手動新增。
+
+`.squad` 套件也可以匯入為模板：在 **設定 → Templates** 中點擊 **Import template** 並上傳。**Export** 會把模板下載為 `.squad` 套件，可以帶到另一個工作區或部署中使用。套件裡帶有模板的內容和名稱，不帶模板的說明和使用次數，匯入後的模板說明取自套件內 `SQUAD.md` 的說明，使用次數從 0 開始。希望由 AI 代理重建配置並在過程中調整時，請使用 **匯入小隊**。
+
 ## 使用 CLI
 
 ```bash
@@ -147,6 +165,9 @@ multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 multica squad export <squad-id> --out ./product-delivery.squad
 multica squad export <squad-id> --dir ./product-delivery
+
+multica template save --from-squad <squad-id> --name "Product Delivery" --output json
+multica template apply <template> --runtime-id <runtime-id> --output json
 ```
 
 完整命令見 [使用 CLI](/cli)。

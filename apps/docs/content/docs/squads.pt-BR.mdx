@@ -135,6 +135,24 @@ Você pode exportar qualquer squad a que tenha acesso em um pacote `.squad` port
 - **Exportar pelo app**: abra **Exportar squad** no menu da linha ou na página de detalhes do squad para escolher quais membros e skills incluir, baixar o arquivo `.squad` ou usar **Copiar para espaço** para enviar o pacote diretamente ao fluxo de importação de outro espaço de trabalho.
 - **Importar com um agente**: clique em **+** na página Squads e escolha **Importar squad**. Envie um pacote `.squad`/`.zip`, selecione uma pasta local com `SQUAD.md` ou cole uma URL pública do GitHub, escolha um agente deste espaço e adicione instruções opcionais de adaptação. O Multica cria uma tarefa atribuída a esse agente, que lê o pacote, pergunta sobre runtimes ou mapeamento de funções se necessário e reconstrói as skills, os agentes e o squad.
 
+## Templates [#templates]
+
+Um [template](/workspaces#templates) guarda um squad como um pacote `.squad`, para que o mesmo squad possa ser criado de novo sem adicionar cada membro manualmente.
+
+Para salvar um squad como template, abra o menu da linha do squad ou o menu da página de detalhes e escolha **Save as template...**. O template mantém o líder, os demais membros agentes e seus papéis, as instruções do squad, o modo de colaboração e as skills dos membros. O template leva somente as skills anexadas aos seus membros. Os links de skill nas instruções são guardados como tokens `$<nome da skill>`: um link para uma skill que o template contém volta a ser link quando o template é aplicado, e uma referência a outra skill continua como token e permanece como texto simples. Membros aos quais você não tem acesso e skills restritas ficam de fora, e a caixa de diálogo informa quantos de cada tipo. Os membros arquivados que não são o líder são listados pelo nome, e cada membro cujo agente de origem tinha variáveis de ambiente ou configuração de MCP recebe um aviso com as configurações a fornecer de novo. Você precisa de acesso ao líder para salvar o squad.
+
+Para criar um squad a partir de um template, abra o menu **+** na página Squads e escolha **Create from template...**, ou clique em **Use** ao lado do template em **Configurações → Templates**:
+
+1. **Escolher o template.** Escolha um template de squad. A prévia mostra os membros, os papéis, as skills e as instruções.
+2. **Revisar o conteúdo.** Confira o que será criado e altere o nome do novo squad se não quiser o nome do template.
+3. **Vincular runtimes.** Escolha um runtime padrão e, se quiser, um modelo para os novos agentes. Para executar um membro em outro runtime, ative **Override runtimes for individual members** e escolha um para esse membro. Runtimes Qoder Cloud Agents não podem ser escolhidos aqui: os agentes criados a partir de um template não têm a configuração que eles exigem.
+
+Clique em **Create**. O Multica cria juntos as skills, cada membro agente e o squad; se uma etapa falhar, nada é criado. A página de resultado leva ao squad e a cada novo agente, mostra como cada skill foi tratada e lista avisos como agentes renomeados e skills reaproveitadas.
+
+Os novos agentes só podem ser executados por você e começam sem variáveis de ambiente nem configuração de MCP. Membros humanos no template são apenas espaços reservados: eles não são adicionados ao novo squad, então adicione-os depois.
+
+Um pacote `.squad` também pode virar um template: clique em **Import template** em **Configurações → Templates** e envie o arquivo. **Export** baixa um template como um pacote `.squad` para levar a outro espaço de trabalho ou implantação. O pacote carrega o conteúdo e o nome do template, não a descrição nem a contagem de usos: o template importado recebe a descrição do pacote e começa com zero usos. Para um agente reconstruir um pacote e ajustá-lo no caminho, use **Importar squad**.
+
 ## Usando a CLI
 
 ```bash
@@ -147,6 +165,9 @@ multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 multica squad export <squad-id> --out ./product-delivery.squad
 multica squad export <squad-id> --dir ./product-delivery
+
+multica template save --from-squad <squad-id> --name "Product Delivery" --output json
+multica template apply <template> --runtime-id <runtime-id> --output json
 ```
 
 Veja todos os comandos em [Usando a CLI](/cli).

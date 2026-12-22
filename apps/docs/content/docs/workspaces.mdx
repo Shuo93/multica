@@ -14,7 +14,7 @@ A workspace is Multica's top-level boundary. Members, issues, projects, agents, 
 | **Work** | Issues, projects, comments, attachments, run history |
 | **Team** | Members, roles, invitations |
 | **Agents** | Agent configuration, skills, runtimes, automations |
-| **Shared settings** | Context, labels, [custom properties](/issues#custom-properties), integrations |
+| **Shared settings** | Context, labels, [custom properties](/issues#custom-properties), integrations, [templates](#templates) |
 
 **Context** is provided to every agent in the workspace — the place for team background, product conventions, and long-lived requirements. One-off run requirements belong in the corresponding issue.
 
@@ -37,6 +37,25 @@ The creator automatically becomes an `owner`.
 <Callout type="warning">
 After the issue prefix changes, every issue immediately switches to the new number (`MUL-5` becomes `NEW-5`), but the old numbers in PRs, branch names, and chat history do not update.
 </Callout>
+
+## Templates [#templates]
+
+A template stores an [agent](/agents)'s or [squad](/squads)'s configuration so that the same setup can be created again, in this workspace or in another one. The workspace's templates are listed under **Settings → Templates**.
+
+A template holds names, descriptions, instructions, conversation starters, emoji avatars, squad roles, the collaboration mode, and skills with their files. The runtime and the model are chosen when the template is applied; environment variables, MCP configuration, and other credentials are left out and have to be supplied again on the new agents. A template carries only the skills attached to its members. Skill links in instructions and conversation starters are stored as `$<skill name>` tokens, and a link to a skill the template carries becomes a link again when the template is applied. A reference to any other skill stays a token and remains plain text.
+
+Under **Settings → Templates** you can:
+
+- **Find a template**: filter the list by agents or squads, search by name, and click a template's name to preview its members, skills, and instructions.
+- **Import template**: upload a `.squad` or `.zip` package. Importing adds the template to the list and creates nothing until the template is used.
+- **Save from existing**: pick an agent or squad in this workspace and save its configuration as a template.
+- **Use**: create the agent or squad from the template. See [Create from a template](/agents-create#create-from-template) and the [Squads](/squads#templates) page.
+- **Export**: download the template as a `.squad` package. Instructions and skill files are included as written, so review them before sharing the file. The package carries the template's content and name, not its description or usage count: once the package is imported, the template takes its description from the package and its usage count starts at 0.
+- **Rename & describe** and **Delete**, in the row's **⋯** menu: renaming a template also renames the package inside it, so an exported package is imported under the new name; deleting a template leaves the agents, skills, and squads that were created from it in place.
+
+Every workspace member can save, import, use, and export templates. A template can be renamed or deleted only by the member who created it and by workspace `owner`s and `admin`s. Guests have no access to templates.
+
+A template package can be up to 16 MiB in size and contain at most 50 agents, 100 skills, and 500 files.
 
 ## Switch and leave
 

@@ -324,6 +324,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args` は JSON 配列で、起動引数の最後に置かれます。モデルは `--model` で選んでください。カスタム引数の中の `--model` を受け付けないツールもあります。
 - エージェントを呼び出せる人は `--permission-mode` で決めます。`private` は所有者だけ、`public_to` は `--public-to-workspace` または `--public-to-member <user-id>` と組み合わせます。`--visibility private|workspace` は古い書き方で、`--permission-mode` に対応付けられます。両方を指定した場合は `--permission-mode` が優先されます。Multica Cloud では `--public-to-member` に Business プランが必要です。[プランと請求](/billing#business-features)を参照してください。
 
+エージェントやスクワッドの構成を再利用するには、[テンプレート](/workspaces#templates)として保存し、あとでテンプレートを適用します。`apply` はスキル、エージェント、スクワッドをワンステップで作成し、JSON 出力にそれらの ID を含みます。
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>` にはテンプレートの ID または完全な名前を指定します。テンプレート名は一意ではないため、同じ名前のテンプレートが複数あるときはコマンドがそれらの ID を一覧表示するので、いずれかの ID を指定して再実行してください。`--name` を指定しないとき、`apply` が作成するスクワッドまたはエージェントにはテンプレート名が付きます。出力の通知はサーバーの英語の文をそのまま表示します。リクエストが失敗したとき、400、409、413 ではサーバーの英語の説明を表示します。403 では、`save`、`import`、`apply`、`delete` がサーバーの説明を表示し、`list`、`show`、`export` は CLI 自身の権限に関するメッセージを表示します。画面では同じ通知と失敗の理由が、使用中の言語で表示されます。
+
 ### エージェントの実行履歴
 
 `multica agent tasks <agent-id> --limit 200` は最新の実行ページを返します。既定および最大のページサイズは 200 です。さらに実行がある場合は stderr にカーソルが出力されるため、そのまま `--before '<cursor>'` に渡して次のページを取得します。`--output json` は配列出力を維持し、そのページ分の使用量のみを含みます。
@@ -454,7 +464,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | ワークスペースのクイックアクションを管理・実行 |
 | `view` | 保存したビューを読み取り、ビューに表示されるタスクを一覧 |
 | `doc` | ワークスペースのドキュメントとフォルダを検索・閲覧・編集し、ドキュメントの議論に返信し、履歴を確認・復元 |
-| `agent`、`skill`、`squad` | エージェント、スキル、スクワッドを管理 |
+| `agent`、`skill`、`squad`、`template` | エージェント、スキル、スクワッド、テンプレートを管理 |
 | `autopilot` | オートパイロット、トリガー、実行履歴を管理 |
 | `workspace` | ワークスペースの作成、表示、切り替えとメンバーの招待 |
 | `repo` | ワークスペースのリポジトリを管理し、ローカルにチェックアウト |
@@ -599,6 +609,13 @@ CSV 形式からの移行: 2 つのファイルを添付する場合は `--attac
 | | `briefs <squad>` | 各エージェントメンバーが受け取るスクワッドの内容を表示。スクワッドを管理できる権限が必要 | `--agent`（名前または ID） |
 | | `member list/add/set-role/remove` | スクワッドのメンバーを管理 | |
 | | `activity <issue-id> <outcome>` | リーダーの評価を記録 | |
+| `template` | `list` | テンプレートを一覧表示 | `--kind`（`agent` または `squad`） |
+| | `show <template>` | テンプレートの詳細と内容のプレビューを表示 | |
+| | `save` | 既存のエージェントまたはスクワッドをテンプレートとして保存 | `--from-agent` / `--from-squad` のどちらか一方（名前または ID）；`--name`、`--description` |
+| | `import` | `.squad` パッケージファイルをテンプレートとしてインポート。テンプレートを適用するまで何も作成されません | `--file`（必須）、`--name` |
+| | `export <template>` | テンプレートの `.squad` パッケージをファイルに書き出す | `--out`（既定 `./<name>.squad`） |
+| | `apply <template>` | テンプレートのスキル、エージェント、スクワッドをワンステップで作成 | `--runtime-id`（必須）、`--model`、`--name`（既定はテンプレート名）、`--skill-conflict`（`reuse`、`rename`、`fail`。既定 `reuse`）、`--agent-name-conflict`（`rename`、`fail`。既定 `rename`） |
+| | `delete <template>` | テンプレートを削除。作成済みのエージェント、スキル、スクワッドは残ります | |
 | `chat` | `history`、`thread [id]` | エージェントが現在処理している外部チャットセッションを読み取り | `--limit`、`--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | 現在のチャット実行の予定を管理。[チャットのウェイクアップ](#chat-wakeups)を参照 | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | 既読にせずに[通知を一覧表示](/inbox)。`--archived` または `--snoozed` ではそれらを一覧表示 | `--unread`、`--issue`、`--since`（RFC 3339、`2h`、`1d`、`1w`）、`--project`、`--type`、`--output`（`table` または `json`）；`--archived` は全ページを読む |

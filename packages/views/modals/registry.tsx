@@ -7,6 +7,8 @@ import { CreateProjectModal } from "./create-project";
 import { CreateSquadModal } from "./create-squad";
 import { ExportSquadModal } from "./export-squad";
 import { ImportSquadModal } from "./import-squad";
+import { SaveTemplateModal } from "./save-template";
+import { ApplyTemplateModal } from "./apply-template";
 import { FeedbackModal } from "./feedback";
 import { KeyboardShortcutsModal } from "./keyboard-shortcuts";
 import { SetParentIssueModal } from "./set-parent-issue";
@@ -149,6 +151,28 @@ export function ModalRegistry() {
       case "import-squad":
         activeModal = (
           <ImportSquadModal
+            key={sessionKey}
+            open={isOpen}
+            onClose={close}
+            onOpenChangeComplete={handleOpenChangeComplete}
+            data={currentData}
+          />
+        );
+        break;
+      case "save-template":
+        activeModal = (
+          <SaveTemplateModal
+            key={sessionKey}
+            open={isOpen}
+            onClose={close}
+            onOpenChangeComplete={handleOpenChangeComplete}
+            data={currentData}
+          />
+        );
+        break;
+      case "apply-template":
+        activeModal = (
+          <ApplyTemplateModal
             key={sessionKey}
             open={isOpen}
             onClose={close}

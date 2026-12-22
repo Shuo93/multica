@@ -727,12 +727,14 @@
       "channels": "メッセージング",
       "workflows": "ワークフロー",
       "voice_input": "音声入力",
-      "multica_mcp": "Multica MCP"
+      "multica_mcp": "Multica MCP",
+      "templates": "Templates"
     },
     "groups": {
       "personal": "個人",
       "workspace": "ワークスペース",
       "issues": "タスクとワークフロー",
+      "team": "Team",
       "connections": "接続と拡張機能",
       "device": "このデバイス"
     },

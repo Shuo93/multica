@@ -14,7 +14,7 @@ Um espaço de trabalho é o limite de nível mais alto do Multica. Membros, tare
 | **Trabalho** | Tarefas, projetos, comentários, anexos, histórico de execuções |
 | **Equipe** | Membros, funções, convites |
 | **Agentes** | Configuração de agentes, skills, runtimes, automações |
-| **Configurações compartilhadas** | Contexto, etiquetas, [propriedades personalizadas](/issues#custom-properties), integrações |
+| **Configurações compartilhadas** | Contexto, etiquetas, [propriedades personalizadas](/issues#custom-properties), integrações, [templates](#templates) |
 
 O **Contexto** é fornecido a todos os agentes do espaço de trabalho — é o lugar certo para o histórico da equipe, convenções de produto e requisitos de longo prazo. Requisitos pontuais de uma execução pertencem à tarefa correspondente.
 
@@ -37,6 +37,25 @@ Quem cria o espaço de trabalho se torna automaticamente um `owner` (Proprietár
 <Callout type="warning">
 Depois que o prefixo de tarefas muda, todas as tarefas passam imediatamente a usar o novo número (`MUL-5` vira `NEW-5`), mas os números antigos em PRs, nomes de branches e histórico de chat não são atualizados.
 </Callout>
+
+## Templates [#templates]
+
+Um template guarda a configuração de um [agente](/agents) ou de um [squad](/squads) para que a mesma montagem possa ser criada de novo, neste espaço de trabalho ou em outro. Os templates do espaço de trabalho ficam listados em **Configurações → Templates**.
+
+Um template contém nomes, descrições, instruções, sugestões de conversa, avatares de emoji, papéis no squad, o modo de colaboração e skills com seus arquivos. O runtime e o modelo são escolhidos quando o template é aplicado; as variáveis de ambiente, a configuração de MCP e outras credenciais ficam de fora e devem ser fornecidas de novo nos novos agentes. Um template leva somente as skills anexadas aos seus membros. Os links de skill nas instruções e nas sugestões de conversa são guardados como tokens `$<nome da skill>`: um link para uma skill que o template contém volta a ser link quando o template é aplicado, e uma referência a outra skill continua como token e permanece como texto simples.
+
+Em **Configurações → Templates**, você pode:
+
+- **Encontrar um template**: filtrar a lista por agentes ou squads, buscar pelo nome e clicar no nome de um template para visualizar seus membros, skills e instruções.
+- **Import template**: enviar um pacote `.squad` ou `.zip`. A importação adiciona o template à lista e não cria nada até o template ser usado.
+- **Save from existing**: escolher um agente ou squad deste espaço de trabalho e salvar a configuração dele como template.
+- **Use**: criar o agente ou o squad a partir do template. Veja [Criar a partir de um template](/agents-create#create-from-template) e a página [Squads](/squads#templates).
+- **Export**: baixar o template como um pacote `.squad`. Instruções e arquivos de skill são incluídos como estão; revise-os antes de compartilhar o arquivo. O pacote carrega o conteúdo e o nome do template, não a descrição nem a contagem de usos: depois que o pacote é importado, o template recebe a descrição do pacote e sua contagem de usos começa em 0.
+- **Rename & describe** e **Delete**, no menu **⋯** da linha: renomear um template também renomeia o pacote dentro dele, então um pacote exportado depois é importado com o novo nome; excluir um template mantém no lugar os agentes, skills e squads criados a partir dele.
+
+Todo membro do espaço de trabalho pode salvar, importar, usar e exportar templates. Só o membro que criou um template (ao salvá-lo ou importá-lo), além de `owner`s e `admin`s do espaço de trabalho, pode renomeá-lo ou excluí-lo. Convidados não têm acesso a templates.
+
+Um pacote de template pode ter até 16 MiB e conter no máximo 50 agentes, 100 skills e 500 arquivos.
 
 ## Alternar e sair
 

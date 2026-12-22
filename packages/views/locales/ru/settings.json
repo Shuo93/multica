@@ -745,12 +745,14 @@
       "channels": "Мессенджеры",
       "workflows": "Рабочие процессы",
       "voice_input": "Голосовой ввод",
-      "multica_mcp": "Multica MCP"
+      "multica_mcp": "Multica MCP",
+      "templates": "Templates"
     },
     "groups": {
       "personal": "Личное",
       "workspace": "Рабочее пространство",
       "issues": "Задачи и процессы",
+      "team": "Team",
       "connections": "Подключения и расширения",
       "device": "Это устройство"
     },

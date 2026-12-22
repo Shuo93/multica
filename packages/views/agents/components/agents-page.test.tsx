@@ -18,6 +18,7 @@ import { AgentsPage } from "./agents-page";
 // state on those queries.
 
 const mocks = vi.hoisted(() => ({
+  openModal: vi.fn(),
   agents: [] as Agent[],
   agentsLoading: false,
   runCounts: [] as Array<{ agent_id: string; run_count: number }>,
@@ -126,6 +127,9 @@ vi.mock("@multica/core/auth", () => ({
 
 vi.mock("@multica/core/hooks", () => ({
   useWorkspaceId: () => "workspace-1",
+}));
+vi.mock("@multica/core/modals", () => ({
+  useModalStore: { getState: () => ({ open: mocks.openModal }) },
 }));
 
 vi.mock("@multica/core/paths", () => ({
@@ -418,7 +422,7 @@ describe("AgentsPage header", () => {
     expect(mocks.viewState.clearFilters).toHaveBeenCalled();
   });
 
-  it("puts display and create on the right, with create opening the new-agent flow", () => {
+  it("puts display and create on the right, with create opening the new-agent flow", async () => {
     const adapter = renderPage();
 
     const header = screen.getByRole("banner");
@@ -426,7 +430,19 @@ describe("AgentsPage header", () => {
       within(header).getByRole("button", { name: "Display settings" }),
     ).toBeInTheDocument();
     fireEvent.click(within(header).getByRole("button", { name: "New agent" }));
+    expect(adapter.push).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New agent" }));
     expect(adapter.push).toHaveBeenCalledWith("/test-workspace/agents/new");
+  });
+
+  it("offers creating an agent from a template in the create menu", async () => {
+    renderPage();
+
+    const header = screen.getByRole("banner");
+    fireEvent.click(within(header).getByRole("button", { name: "New agent" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Create from template/ }));
+
+    expect(mocks.openModal).toHaveBeenCalledWith("apply-template", { kind: "agent" });
   });
 });
 

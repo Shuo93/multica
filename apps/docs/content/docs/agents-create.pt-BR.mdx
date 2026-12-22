@@ -11,7 +11,7 @@ Para criar um agente, primeiro é necessário ter um [runtime](/daemon-runtimes)
 
 ## Fluxo de criação
 
-Na página **Agentes** do espaço de trabalho, clique em **Novo agente** e siga três etapas:
+Na página **Agentes** do espaço de trabalho, abra o menu **+** e escolha **Novo agente**, depois siga três etapas:
 
 <Steps>
 <Step>
@@ -205,6 +205,32 @@ multica agent mcp add <agent-id> <server-id>
 A duplicação reaproveita quase toda a configuração de trabalho, exceto o nome — incluindo instruções, sugestões de conversa, skills, argumentos personalizados, avatar, limite de concorrência e configurações de Acesso. O modelo, o nível de raciocínio e o nível de serviço também são copiados; se o runtime original estiver indisponível e a cópia precisar usar outro runtime, esses três campos são limpos e precisam ser selecionados novamente.
 
 Valores de variáveis de ambiente, configurações de MCP e atribuições de servidores MCP do espaço de trabalho nunca são copiados e devem ser configurados novamente no novo agente.
+
+## Criar a partir de um template [#create-from-template]
+
+Quando um [template](/workspaces#templates) já tem a configuração de que você precisa, crie o agente a partir dele em vez de preencher o formulário. Abra o menu **+** na página **Agentes** do espaço de trabalho e escolha **Create from template...**, ou clique em **Use** ao lado do template em **Configurações → Templates**. O assistente tem três etapas:
+
+<Steps>
+<Step>
+
+**Escolher o template.** Escolha um template de agente. A prévia mostra as skills e as instruções dele.
+
+</Step>
+<Step>
+
+**Revisar o conteúdo.** Confira as skills e as instruções e altere o nome se não quiser o nome do template.
+
+</Step>
+<Step>
+
+**Vincular runtimes.** Escolha o runtime em que o novo agente será executado. Só os seus runtimes online são listados, e você pode escolher um modelo se quiser. Se nenhum dos seus runtimes estiver online, o assistente leva à página de Runtimes. Runtimes Qoder Cloud Agents não podem ser escolhidos aqui: os agentes criados a partir de um template não têm a configuração que eles exigem.
+
+</Step>
+</Steps>
+
+Clique em **Create**. O agente e as skills dele são criados juntos: uma skill que já existe no espaço de trabalho com o mesmo nome é reaproveitada, e se um agente não arquivado já usa o nome, um número é acrescentado a ele. A página de resultado leva ao novo agente e mostra como cada skill foi tratada. Os links de skill nas instruções e nas sugestões de conversa são guardados no template como tokens `$<nome da skill>`: um link para uma skill que o template contém volta a ser link no novo agente, e uma referência a outra skill continua como token e permanece como texto simples.
+
+O Acesso do novo agente fica em **Somente eu**. Um template não carrega variáveis de ambiente nem configuração de MCP; configure-as no novo agente se ele precisar.
 
 ## Criando pela CLI
 

@@ -3853,3 +3853,349 @@ describe("GitHub star daemon relay client validation", () => {
     });
   });
 });
+
+describe("ApiClient templates", () => {
+  const summary = {
+    id: "tpl-1",
+    kind: "squad",
+    name: "Delivery",
+    description: "Ships the work.",
+    source_type: "squad",
+    source_id: "sq-1",
+    source_name: "Delivery",
+    member_count: 2,
+    skill_count: 1,
+    size_bytes: 9183,
+    applied_count: 3,
+    created_by: { id: "user-1", name: "Ada" },
+    created_at: "2026-12-21T08:30:00Z",
+    updated_at: "2026-12-21T08:30:00Z",
+    last_applied_at: null,
+  };
+  const detail = {
+    ...summary,
+    preview: {
+      handoff_mode: "leader",
+      instructions: "## Delivery Workflow",
+      members: [
+        {
+          handle: "delivery-lead",
+          name: "Delivery lead",
+          role: "Squad Leader",
+          is_leader: true,
+          is_human: false,
+          instructions: "You lead.",
+          skill_refs: [],
+          secret_fields: ["custom_env"],
+        },
+      ],
+      skills: [{ name: "engineering-playbook", description: "", source: "bundled" }],
+    },
+  };
+
+  function jsonResponse(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  function stubJson(body: unknown, status = 200) {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(body, status));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("lists templates and drops entries that carry no id", async () => {
+    const fetchMock = stubJson([summary, { name: "no id" }]);
+
+    expect(await new ApiClient("https://api.example.test").listTemplates()).toEqual([summary]);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.example.test/api/templates");
+  });
+
+  it("returns an empty list when the list response is malformed", async () => {
+    stubJson({ templates: [summary] });
+    const client = new ApiClient("https://api.example.test");
+    expect(await client.listTemplates()).toEqual([]);
+
+    stubJson([summary, "not a template"]);
+    expect(await client.listTemplates()).toEqual([]);
+  });
+
+  it("reads the detail with its preview", async () => {
+    const fetchMock = stubJson(detail);
+
+    expect(await new ApiClient("https://api.example.test").getTemplate("tpl-1")).toEqual(detail);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.example.test/api/templates/tpl-1");
+  });
+
+  it("fills defaults for a detail with missing or malformed fields", async () => {
+    stubJson({
+      id: "tpl-2",
+      kind: "workflow",
+      source_type: "agent",
+      preview: {
+        handoff_mode: "round-robin",
+        members: [{ handle: "lead", name: 7, is_leader: "yes", secret_fields: "custom_env" }],
+        skills: [{ name: "skill-creator", source: "registry" }],
+      },
+    });
+
+    const template = await new ApiClient("https://api.example.test").getTemplate("tpl-2");
+
+    expect(template).toMatchObject({
+      id: "tpl-2",
+      kind: "squad",
+      source_type: "agent",
+      source_id: null,
+      source_name: null,
+      applied_count: 0,
+      created_by: { id: "", name: "" },
+      last_applied_at: null,
+    });
+    expect(template.preview).toEqual({
+      handoff_mode: "leader",
+      instructions: "",
+      members: [
+        {
+          handle: "lead",
+          name: "",
+          role: "",
+          is_leader: false,
+          is_human: false,
+          instructions: "",
+          skill_refs: [],
+          secret_fields: [],
+        },
+      ],
+      skills: [{ name: "skill-creator", description: "", source: "bundled" }],
+    });
+  });
+
+  it("rejects a detail response that names no template", async () => {
+    stubJson({ preview: {} });
+    const client = new ApiClient("https://api.example.test");
+    await expect(client.getTemplate("tpl-1")).rejects.toThrow(/malformed response/i);
+
+    stubJson("not a template");
+    await expect(client.getTemplate("tpl-1")).rejects.toThrow(/malformed response/i);
+  });
+
+  it("saves a template and posts the source, name and description", async () => {
+    const fetchMock = stubJson({ template: detail, notices: [] });
+    const request = { kind: "squad" as const, source_id: "sq-1", name: "Delivery", description: "Ships the work." };
+
+    const result = await new ApiClient("https://api.example.test").saveTemplate(request);
+
+    expect(result.template).toEqual(detail);
+    expect(result.notices).toEqual([]);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/templates");
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual(request);
+  });
+
+  it("keeps the params of notices and reads a missing or malformed params as empty", async () => {
+    stubJson(
+      {
+        template: detail,
+        notices: [
+          {
+            code: "secrets_excluded",
+            message: "The source agent had custom_env configured.",
+            params: { handle: "lead", fields: ["custom_env"] },
+          },
+          { code: "skill_restricted", message: "Two skills were left out." },
+          { code: "member_archived", message: "Archived members were left out.", params: "lead" },
+        ],
+      },
+      201,
+    );
+
+    const result = await new ApiClient("https://api.example.test").saveTemplate({
+      kind: "squad",
+      source_id: "sq-1",
+    });
+
+    expect(result.notices).toEqual([
+      {
+        code: "secrets_excluded",
+        message: "The source agent had custom_env configured.",
+        params: { handle: "lead", fields: ["custom_env"] },
+      },
+      { code: "skill_restricted", message: "Two skills were left out.", params: {} },
+      { code: "member_archived", message: "Archived members were left out.", params: {} },
+    ]);
+  });
+
+  it("rejects a save response whose template has no id", async () => {
+    stubJson({ template: { name: "Delivery" }, notices: [] }, 201);
+
+    await expect(
+      new ApiClient("https://api.example.test").saveTemplate({ kind: "agent", source_id: "agent-1" }),
+    ).rejects.toThrow(/malformed response/i);
+  });
+
+  it("uploads the package as form data without a content type header", async () => {
+    const fetchMock = stubJson({ template: detail, notices: [] }, 201);
+    const file = new File(["zip"], "delivery.squad", { type: "application/zip" });
+
+    const result = await new ApiClient("https://api.example.test").importTemplate(file);
+
+    expect(result.template.id).toBe("tpl-1");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/templates/import");
+    expect(init?.method).toBe("POST");
+    expect((init?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    const body = init?.body as FormData;
+    expect(body).toBeInstanceOf(FormData);
+    expect((body.get("file") as File).name).toBe("delivery.squad");
+  });
+
+  it("keeps the server's reason when the package is rejected", async () => {
+    stubJson({ error: "template_invalid: missing SQUAD.md", code: "template_invalid" }, 400);
+
+    await expect(
+      new ApiClient("https://api.example.test").importTemplate(new File(["zip"], "bad.squad")),
+    ).rejects.toThrow("template_invalid: missing SQUAD.md");
+  });
+
+  it("downloads the export as a file and takes the name from the header", async () => {
+    const quoted = vi.fn().mockResolvedValue(
+      new Response("zip", { headers: { "Content-Disposition": 'attachment; filename="delivery.squad"' } }),
+    );
+    vi.stubGlobal("fetch", quoted);
+
+    const exported = await new ApiClient("https://api.example.test").exportTemplate("tpl-1");
+
+    expect(await exported.blob.text()).toBe("zip");
+    expect(exported.filename).toBe("delivery.squad");
+    expect(quoted.mock.calls[0]?.[0]).toBe("https://api.example.test/api/templates/tpl-1/export");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("zip", { headers: { "Content-Disposition": "attachment; filename*=UTF-8''%E4%BA%A4%E4%BB%98.squad" } }),
+      ),
+    );
+    const encoded = await new ApiClient("https://api.example.test").exportTemplate("tpl-1");
+    expect(encoded.filename).toBe("交付.squad");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("zip", { headers: { "Content-Disposition": 'attachment; filename="a;b.squad"' } }),
+      ),
+    );
+    const quotedName = await new ApiClient("https://api.example.test").exportTemplate("tpl-1");
+    expect(quotedName.filename).toBe("a;b.squad");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("zip", { headers: { "Content-Disposition": "attachment; filename=plain.squad" } }),
+      ),
+    );
+    const plain = await new ApiClient("https://api.example.test").exportTemplate("tpl-1");
+    expect(plain.filename).toBe("plain.squad");
+
+    stubJson("zip");
+    const unnamed = await new ApiClient("https://api.example.test").exportTemplate("tpl-1");
+    expect(unnamed.filename).toBe("template.squad");
+  });
+
+  it("applies a template and returns what was created", async () => {
+    const applied = {
+      kind: "squad",
+      squad: { id: "sq-2", name: "Delivery" },
+      agents: [{ handle: "delivery-lead", id: "agent-2", name: "Delivery lead" }],
+      skills: [{ name: "engineering-playbook", status: "reused" }],
+      notices: [
+        {
+          code: "skill_reused",
+          message: "engineering-playbook reused",
+          params: { name: "engineering-playbook" },
+        },
+      ],
+    };
+    const fetchMock = stubJson(applied, 201);
+    const request = {
+      name: "Delivery",
+      runtime_id: "runtime-1",
+      bindings: [{ handle: "delivery-lead", runtime_id: "runtime-2" }],
+      skill_conflict: "reuse" as const,
+      agent_name_conflict: "rename" as const,
+    };
+
+    const result = await new ApiClient("https://api.example.test").applyTemplate("tpl-1", request);
+
+    expect(result).toEqual(applied);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/templates/tpl-1/apply");
+    expect(JSON.parse(String(init?.body))).toEqual(request);
+  });
+
+  it("drops created entries without an id and keeps the rest of an apply response", async () => {
+    stubJson({
+      kind: "agent",
+      squad: { name: "no id" },
+      agents: [{ handle: "lead", id: "agent-2", name: "Lead" }, { handle: "ghost" }],
+      skills: [{ name: "playbook", status: "renamed" }, { status: "created" }],
+    });
+
+    const result = await new ApiClient("https://api.example.test").applyTemplate("tpl-1", {
+      runtime_id: "runtime-1",
+    });
+
+    expect(result.squad).toBeNull();
+    expect(result.agents).toEqual([{ handle: "lead", id: "agent-2", name: "Lead" }]);
+    expect(result.skills).toEqual([{ name: "playbook", status: "renamed" }]);
+  });
+
+  it("rejects an apply response that names nothing created", async () => {
+    stubJson({ kind: "squad", squad: null, agents: [{ handle: "lead" }] }, 201);
+
+    await expect(
+      new ApiClient("https://api.example.test").applyTemplate("tpl-1", { runtime_id: "runtime-1" }),
+    ).rejects.toThrow(/malformed response/i);
+  });
+
+  it("carries the status and the code of a refused apply", async () => {
+    stubJson({ error: "engineering-playbook already exists", code: "skill_conflict" }, 409);
+
+    const failure = await new ApiClient("https://api.example.test")
+      .applyTemplate("tpl-1", { runtime_id: "runtime-1", skill_conflict: "fail" })
+      .catch((err: unknown) => err);
+
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({ status: 409, body: { code: "skill_conflict" } });
+  });
+
+  it("updates a template and falls back to the empty summary for a malformed body", async () => {
+    const fetchMock = stubJson({ ...summary, name: "Delivery v2" });
+
+    const client = new ApiClient("https://api.example.test");
+    expect(await client.updateTemplate("tpl-1", { name: "Delivery v2" })).toMatchObject({
+      id: "tpl-1",
+      name: "Delivery v2",
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/templates/tpl-1");
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(String(init?.body))).toEqual({ name: "Delivery v2" });
+
+    stubJson("not a template");
+    expect(await client.updateTemplate("tpl-1", { description: "" })).toMatchObject({ id: "" });
+  });
+
+  it("deletes a template", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await new ApiClient("https://api.example.test").deleteTemplate("tpl-1");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("https://api.example.test/api/templates/tpl-1");
+    expect(init?.method).toBe("DELETE");
+  });
+});

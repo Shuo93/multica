@@ -885,6 +885,31 @@ describe("AgentDetailPage more actions", () => {
     ).toHaveAttribute("href", "/acme/agents/new/manual?duplicate=agent-1");
   });
 
+  it("saves the agent as a template from the more menu", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Assign work" });
+
+    fireEvent.click(
+      within(openMoreActions()).getByRole("menuitem", { name: "Save as template..." }),
+    );
+
+    expect(mockModalOpen).toHaveBeenCalledWith("save-template", {
+      kind: "agent",
+      sourceId: "agent-1",
+      sourceName: "Lambda",
+    });
+  });
+
+  it("offers no template save for an archived agent", async () => {
+    agentsRef.current = [{ ...baseAgent, archived_at: "2026-06-01T00:00:00Z" }];
+    renderPage();
+    await screen.findByText(/This agent is archived/);
+
+    expect(
+      within(openMoreActions()).queryByRole("menuitem", { name: "Save as template..." }),
+    ).not.toBeInTheDocument();
+  });
+
   it("cancels active runs only after confirmation", async () => {
     agentsRef.current = [{ ...baseAgent, owner_id: "user-1" }];
     presenceRef.current = new Map([

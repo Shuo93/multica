@@ -324,6 +324,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args` 是 JSON 数组，排在启动参数的最后。选模型用 `--model`，部分工具会拒绝出现在自定义参数里的 `--model`。
 - 谁能调用智能体用 `--permission-mode`：`private` 只有所有者，`public_to` 配合 `--public-to-workspace` 或 `--public-to-member <user-id>`。`--visibility private|workspace` 是旧写法，会映射到 `--permission-mode`；两者同时给出时以 `--permission-mode` 为准。在 Multica Cloud 上，`--public-to-member` 需要 Business 套餐，见[套餐与计费](/billing#business-features)。
 
+想复用智能体或小队的配置时，可以把它保存为[模板](/workspaces#templates)，之后再用模板创建。`apply` 一步创建 skill、智能体和小队，JSON 输出里带有它们的 ID：
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>` 是模板的 ID 或完整名称。模板名称不唯一，多个模板同名时，命令会列出它们的 ID，改用其中一个 ID 重新执行即可。不带 `--name` 时，`apply` 创建的小队或智能体使用模板的名称。输出里的提示是服务端的英文原句，命令行原样打印。请求失败时，400、409 和 413 显示服务端的英文说明。遇到 403 时，`save`、`import`、`apply` 和 `delete` 显示服务端的说明，`list`、`show` 和 `export` 显示命令行自带的权限提示。界面上按当前语言显示同样的提示和失败原因。
+
 ### 智能体运行记录
 
 `multica agent tasks <agent-id> --limit 200` 返回最新一页运行记录。默认与最大分页大小都是 200。还有更多运行记录时，stderr 会打印一个 cursor；原样传入 `--before '<cursor>'` 即可读取下一页。`--output json` 保持数组输出，且只包含该页的用量。
@@ -454,7 +464,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | 管理并运行工作区快捷操作 |
 | `view` | 读取保存的视图，列出视图里的任务 |
 | `doc` | 搜索、读取和编辑知识库中的文档和文件夹；在文档讨论里回复；查看和恢复历史版本 |
-| `agent`、`skill`、`squad` | 管理智能体、skill 和小队 |
+| `agent`、`skill`、`squad`、`template` | 管理智能体、skill、小队和模板 |
 | `autopilot` | 管理自动化、触发器和运行历史 |
 | `workspace` | 创建、查看、切换工作区和邀请成员 |
 | `repo` | 管理工作区仓库，并把仓库检出到本机 |
@@ -599,6 +609,13 @@ CLI 配置文件包含可代表你访问 Multica 的令牌。不要提交到仓�
 | | `briefs <squad>` | 查看每个智能体成员实际收到的小队内容；需要有管理该小队的权限 | `--agent`（名称或 ID） |
 | | `member list/add/set-role/remove` | 管理小队成员 | |
 | | `activity <issue-id> <outcome>` | 记录队长评价 | |
+| `template` | `list` | 列出模板 | `--kind`（`agent` 或 `squad`） |
+| | `show <template>` | 显示模板详情和内容预览 | |
+| | `save` | 把现有智能体或小队保存为模板 | `--from-agent` / `--from-squad` 二选一（名称或 ID）；`--name`、`--description` |
+| | `import` | 把 `.squad` 包文件导入为模板。使用模板之前不会创建任何内容 | `--file`（必填）、`--name` |
+| | `export <template>` | 把模板的 `.squad` 包写入文件 | `--out`（默认 `./<名称>.squad`） |
+| | `apply <template>` | 一步创建模板中的 skill、智能体和小队 | `--runtime-id`（必填）、`--model`、`--name`（默认取模板名称）、`--skill-conflict`（`reuse`、`rename`、`fail`；默认 `reuse`）、`--agent-name-conflict`（`rename`、`fail`；默认 `rename`） |
+| | `delete <template>` | 删除模板。用它创建的智能体、skill 和小队会保留 | |
 | `chat` | `history`、`thread [id]` | 读取智能体当前正在处理的外部聊天会话 | `--limit`、`--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | 管理当前聊天运行的跟进；见[聊天唤醒](#chat-wakeups) | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | [列出通知](/inbox)，不标为已读；`--archived` 或 `--snoozed` 改为列出归档或稍后提醒的内容 | `--unread`、`--issue`、`--since`（RFC 3339、`2h`、`1d`、`1w`）、`--project`、`--type`、`--output`（`table` 或 `json`）；`--archived` 读取全部分页 |

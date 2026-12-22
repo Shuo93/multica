@@ -132,6 +132,13 @@ import type {
   AccountDeletionPreflight,
 } from "../types";
 import type { CreateFeedbackResponse } from "../feedback/types";
+import type {
+  TemplateApplyResponse,
+  TemplateDetail,
+  TemplatePreview,
+  TemplateSummary,
+  TemplateWriteResponse,
+} from "../templates/types";
 
 export const PluginConfigFieldSchema = z.object({
   key: z.string(),
@@ -5921,3 +5928,146 @@ export const GithubStarCheckResponseSchema = z.object({
 export const GithubStarActionResponseSchema = z.object({
   ok: z.boolean().catch(false),
 });
+
+const TemplateCreatorSchema = z.object({
+  id: z.string().default(""),
+  name: z.string().default(""),
+}).loose();
+
+export const TemplateSummarySchema = z.object({
+  id: z.string().default(""),
+  kind: z.enum(["agent", "squad"]).catch("squad").default("squad"),
+  name: z.string().default(""),
+  description: z.string().default(""),
+  source_type: z.enum(["agent", "squad", "file"]).catch("file").default("file"),
+  source_id: z.string().nullable().catch(null).default(null),
+  source_name: z.string().nullable().catch(null).default(null),
+  member_count: z.number().int().catch(0).default(0),
+  skill_count: z.number().int().catch(0).default(0),
+  size_bytes: z.number().int().catch(0).default(0),
+  applied_count: z.number().int().catch(0).default(0),
+  created_by: TemplateCreatorSchema.default({ id: "", name: "" }),
+  created_at: z.string().default(""),
+  updated_at: z.string().default(""),
+  last_applied_at: z.string().nullable().catch(null).default(null),
+}).loose();
+
+export const EMPTY_TEMPLATE_SUMMARY = {
+  id: "",
+  kind: "squad",
+  name: "",
+  description: "",
+  source_type: "file",
+  source_id: null,
+  source_name: null,
+  member_count: 0,
+  skill_count: 0,
+  size_bytes: 0,
+  applied_count: 0,
+  created_by: { id: "", name: "" },
+  created_at: "",
+  updated_at: "",
+  last_applied_at: null,
+} satisfies TemplateSummary;
+
+export const TemplateSummaryListSchema = z.array(TemplateSummarySchema);
+
+export const EMPTY_TEMPLATE_LIST: TemplateSummary[] = [];
+
+const TemplatePreviewMemberSchema = z.object({
+  handle: z.string().default(""),
+  name: z.string().catch("").default(""),
+  role: z.string().default(""),
+  is_leader: z.boolean().catch(false).default(false),
+  is_human: z.boolean().catch(false).default(false),
+  instructions: z.string().default(""),
+  skill_refs: z.array(z.string()).catch([]).default([]),
+  secret_fields: z.array(z.string()).catch([]).default([]),
+}).loose();
+
+const TemplatePreviewSkillSchema = z.object({
+  name: z.string().default(""),
+  description: z.string().default(""),
+  source: z.enum(["bundled", "url"]).catch("bundled").default("bundled"),
+}).loose();
+
+export const TemplatePreviewSchema = z.object({
+  handoff_mode: z.enum(["leader", "direct"]).catch("leader").default("leader"),
+  instructions: z.string().default(""),
+  members: z.array(TemplatePreviewMemberSchema).catch([]).default([]),
+  skills: z.array(TemplatePreviewSkillSchema).catch([]).default([]),
+}).loose();
+
+export const EMPTY_TEMPLATE_PREVIEW = {
+  handoff_mode: "leader",
+  instructions: "",
+  members: [],
+  skills: [],
+} satisfies TemplatePreview;
+
+export const TemplateDetailSchema = TemplateSummarySchema.extend({
+  preview: TemplatePreviewSchema.default(EMPTY_TEMPLATE_PREVIEW),
+}).loose();
+
+export const EMPTY_TEMPLATE_DETAIL = {
+  ...EMPTY_TEMPLATE_SUMMARY,
+  preview: EMPTY_TEMPLATE_PREVIEW,
+} satisfies TemplateDetail;
+
+const TemplateNoticeSchema = z.object({
+  code: z.string().default(""),
+  message: z.string().default(""),
+  params: z.record(z.string(), z.unknown()).catch({}),
+}).loose();
+
+export const TemplateWriteResponseSchema = z.object({
+  template: TemplateDetailSchema.default(EMPTY_TEMPLATE_DETAIL),
+  notices: z.array(TemplateNoticeSchema).catch([]).default([]),
+}).loose();
+
+export const EMPTY_TEMPLATE_WRITE_RESPONSE = {
+  template: EMPTY_TEMPLATE_DETAIL,
+  notices: [],
+} satisfies TemplateWriteResponse;
+
+export const TemplateApplyResponseSchema = z.object({
+  kind: z.enum(["agent", "squad"]).catch("agent").default("agent"),
+  squad: z
+    .object({ id: z.string().default(""), name: z.string().default("") })
+    .loose()
+    .nullable()
+    .catch(null)
+    .default(null),
+  agents: z
+    .array(
+      z
+        .object({
+          handle: z.string().default(""),
+          id: z.string().default(""),
+          name: z.string().default(""),
+        })
+        .loose(),
+    )
+    .catch([])
+    .default([]),
+  skills: z
+    .array(
+      z
+        .object({
+          name: z.string().default(""),
+          status: z.string().default(""),
+        })
+        .loose(),
+    )
+    .catch([])
+    .default([]),
+  notices: z.array(TemplateNoticeSchema).catch([]).default([]),
+}).loose();
+
+export const EMPTY_TEMPLATE_APPLY_RESPONSE = {
+  kind: "agent",
+  squad: null,
+  agents: [],
+  skills: [],
+  notices: [],
+} satisfies TemplateApplyResponse;

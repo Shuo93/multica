@@ -324,6 +324,16 @@ multica agent update <agent-id> --mcp-config-file ./mcp.json
 - `--custom-args` é um array JSON colocado ao final dos argumentos de inicialização. Escolha o modelo com `--model`; algumas ferramentas rejeitam `--model` dentro dos argumentos personalizados.
 - `--permission-mode` controla quem pode acionar o agente: `private` apenas para o proprietário, ou `public_to` com `--public-to-workspace` ou `--public-to-member <user-id>`. `--visibility private|workspace` é a forma antiga e mapeia para `--permission-mode`; quando ambos são informados, `--permission-mode` prevalece. No Multica Cloud, `--public-to-member` exige o plano Business; veja [Planos e faturamento](/billing#business-features).
 
+Para reutilizar a configuração de um agente ou squad, salve-a como um [template](/workspaces#templates) e aplique o template mais tarde. `apply` cria as skills, os agentes e o squad em uma etapa, e a saída JSON traz os IDs deles:
+
+```bash
+multica template save --from-squad "Product Delivery" --output json
+multica template list
+multica template apply <template> --runtime-id <runtime-id> --output json
+```
+
+`<template>` é o ID de um template ou um nome exato. Nomes de templates não são únicos: quando vários templates têm o mesmo nome, o comando lista os IDs deles e você o executa de novo com um deles. Sem `--name`, `apply` dá ao novo squad ou agente o nome do template. As notificações da saída são as frases em inglês do servidor, exibidas como chegam. Quando uma requisição falha, o motivo em inglês do servidor é exibido para as respostas 400, 409 e 413. Para um 403, `save`, `import`, `apply` e `delete` mostram o motivo do servidor, enquanto `list`, `show` e `export` mostram a mensagem de permissão do próprio CLI. A interface mostra as mesmas notificações e os mesmos motivos de falha no seu idioma.
+
 ### Histórico de execuções de agentes
 
 `multica agent tasks <agent-id> --limit 200` retorna a página mais recente de execuções. O tamanho padrão e máximo da página é 200. Se existirem mais execuções, stderr imprime um cursor; passe-o inalterado em `--before '<cursor>'` para ler a próxima página. `--output json` mantém a saída como array e inclui o uso apenas daquela página.
@@ -454,7 +464,7 @@ multica autopilot trigger-update <autopilot-id> <trigger-id> --clear-event-filte
 | `quick-action` | Gerenciar e executar ações rápidas do espaço de trabalho |
 | `view` | Ler visualizações salvas de tarefas e listar as tarefas que uma visualização exibe |
 | `doc` | Buscar, ler e editar documentos e pastas do espaço de trabalho; responder em discussões de documentos; ver e restaurar o histórico |
-| `agent`, `skill`, `squad` | Gerenciar agentes, skills e squads |
+| `agent`, `skill`, `squad`, `template` | Gerenciar agentes, skills, squads e templates |
 | `autopilot` | Gerenciar automações, gatilhos e histórico de execuções |
 | `workspace` | Criar, visualizar e alternar espaços de trabalho, e convidar membros |
 | `repo` | Gerenciar repositórios do espaço de trabalho e fazer checkout localmente |
@@ -607,6 +617,13 @@ Migração da análise em CSV: substitua `--attachment a,b` por `--attachment a 
 | | `briefs <squad>` | Mostrar o contexto do squad recebido por cada agente membro; exige permissão para gerenciar o squad | `--agent` (nome ou ID) |
 | | `member list/add/set-role/remove` | Gerenciar membros do squad | |
 | | `activity <issue-id> <outcome>` | Registrar uma avaliação do líder | |
+| `template` | `list` | Listar templates | `--kind` (`agent` ou `squad`) |
+| | `show <template>` | Mostrar os detalhes de um template e a prévia do conteúdo | |
+| | `save` | Salvar um agente ou squad existente como template | Exatamente um entre `--from-agent` / `--from-squad` (nome ou ID); `--name`, `--description` |
+| | `import` | Importar um arquivo de pacote `.squad` como template. Nada é criado até o template ser aplicado | `--file` (obrigatória), `--name` |
+| | `export <template>` | Gravar o pacote `.squad` de um template em um arquivo | `--out` (padrão `./<nome>.squad`) |
+| | `apply <template>` | Criar as skills, os agentes e o squad do template em uma etapa | `--runtime-id` (obrigatória), `--model`, `--name` (por padrão, o nome do template), `--skill-conflict` (`reuse`, `rename`, `fail`; padrão `reuse`), `--agent-name-conflict` (`rename`, `fail`; padrão `rename`) |
+| | `delete <template>` | Excluir um template. Agentes, skills e squads criados a partir dele são mantidos | |
 | `chat` | `history`, `thread [id]` | Ler a sessão de chat externa que um agente está atendendo no momento | `--limit`, `--before` |
 | | `wakeup create/list/get/update/cancel/finish/checkin` | Gerenciar acompanhamentos na execução de chat atual; veja [Despertar no chat](#chat-wakeups) | `--title`, `--instruction` / `--instruction-file`, `--until-*`, `--at` / `--after`, `--every`, `--expires-in` / `--expires-at`; `checkin`: `--note` |
 | `inbox` | `list` | [Listar suas notificações](/inbox) sem marcá-las como lidas; `--archived` ou `--snoozed` lista essas categorias | `--unread`, `--issue`, `--since` (RFC 3339 / `2h` / `1d` / `1w`), `--project`, `--type`, `--output` (`table` ou `json`); `--archived` lê todas as páginas |

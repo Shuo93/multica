@@ -344,6 +344,16 @@ import type {
 } from "../types";
 import type { OnboardingCompletionPath } from "../onboarding/types";
 import type {
+  ApplyTemplateRequest,
+  SaveTemplateRequest,
+  TemplateApplyResponse,
+  TemplateDetail,
+  TemplateExportResult,
+  TemplateSummary,
+  TemplateWriteResponse,
+  UpdateTemplateRequest,
+} from "../templates/types";
+import type {
   CreateFeedbackResponse,
   FeedbackContext,
   FeedbackKind,
@@ -478,6 +488,16 @@ import {
   EMPTY_SQUAD_BRIEFS,
   SquadExportPreviewSchema,
   EMPTY_SQUAD_EXPORT_PREVIEW,
+  TemplateSummarySchema,
+  TemplateSummaryListSchema,
+  EMPTY_TEMPLATE_LIST,
+  EMPTY_TEMPLATE_SUMMARY,
+  TemplateDetailSchema,
+  EMPTY_TEMPLATE_DETAIL,
+  TemplateWriteResponseSchema,
+  EMPTY_TEMPLATE_WRITE_RESPONSE,
+  TemplateApplyResponseSchema,
+  EMPTY_TEMPLATE_APPLY_RESPONSE,
   SubscribersListSchema,
   TaskMessageListSchema,
   TaskContextReceiptResponseSchema,
@@ -787,7 +807,7 @@ function parseRuntimeUpdate(raw: unknown, endpoint: string): RuntimeUpdate {
   return parsed;
 }
 
-export { ApiError, errorCode } from "./errors";
+export { ApiError, errorCode, errorMessage, errorParams } from "./errors";
 
 /** A `Retry-After` value in milliseconds, or undefined when absent or unreadable. */
 export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
@@ -949,6 +969,27 @@ function requireSkill(raw: unknown, endpoint: string): Skill {
   const skill = parseWithFallback<Skill | null>(raw, SkillSchema, null, { endpoint });
   if (!skill) throw new Error(`${endpoint} returned a malformed skill`);
   return skill;
+}
+
+function requireTemplateWriteResponse(raw: unknown, endpoint: string): TemplateWriteResponse {
+  const result = parseWithFallback<TemplateWriteResponse>(
+    raw,
+    TemplateWriteResponseSchema,
+    EMPTY_TEMPLATE_WRITE_RESPONSE,
+    { endpoint },
+  );
+  if (!result.template.id) throw new Error(`Malformed response from ${endpoint}`);
+  return result;
+}
+
+/** Reads `filename*=UTF-8''...` first, then a quoted and then a plain `filename=`. */
+function filenameFromContentDisposition(disposition: string | null): string | null {
+  if (!disposition) return null;
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (encoded?.[1]) return decodeURIComponent(encoded[1].trim());
+  const quoted = disposition.match(/filename="([^"]*)"/i);
+  if (quoted?.[1]) return quoted[1].trim();
+  return disposition.match(/filename=([^;]*)/i)?.[1]?.replace(/"/g, "").trim() || null;
 }
 
 /**
@@ -6264,6 +6305,100 @@ export class ApiClient {
       duration: `${Date.now() - start}ms`,
     });
     return { blob, filename };
+  }
+
+  async listTemplates(): Promise<TemplateSummary[]> {
+    const raw = await this.fetch<unknown>("/api/templates");
+    const templates = parseWithFallback(
+      raw,
+      TemplateSummaryListSchema,
+      EMPTY_TEMPLATE_LIST,
+      { endpoint: "GET /api/templates" },
+    );
+    return templates.filter((template) => template.id !== "");
+  }
+
+  async getTemplate(id: string): Promise<TemplateDetail> {
+    const raw = await this.fetch<unknown>(`/api/templates/${id}`);
+    const template = parseWithFallback<TemplateDetail>(
+      raw,
+      TemplateDetailSchema,
+      EMPTY_TEMPLATE_DETAIL,
+      { endpoint: "GET /api/templates/:id" },
+    );
+    if (!template.id) throw new Error("Malformed response from GET /api/templates/:id");
+    return template;
+  }
+
+  async saveTemplate(data: SaveTemplateRequest): Promise<TemplateWriteResponse> {
+    const raw = await this.fetch<unknown>("/api/templates", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    return requireTemplateWriteResponse(raw, "POST /api/templates");
+  }
+
+  /** Sends the package as form data, so the browser sets the multipart boundary. */
+  async importTemplate(file: File): Promise<TemplateWriteResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await this.fetchRaw("/api/templates/import", {
+      method: "POST",
+      body: formData,
+    });
+    return requireTemplateWriteResponse(await res.json(), "POST /api/templates/import");
+  }
+
+  /** Downloads the stored package unchanged; the body is the file, not JSON. */
+  async exportTemplate(id: string): Promise<TemplateExportResult> {
+    const res = await this.fetchRaw(`/api/templates/${id}/export`);
+    return {
+      blob: await res.blob(),
+      filename:
+        filenameFromContentDisposition(res.headers.get("content-disposition")) ??
+        "template.squad",
+    };
+  }
+
+  async applyTemplate(
+    id: string,
+    data: ApplyTemplateRequest,
+  ): Promise<TemplateApplyResponse> {
+    const endpoint = "POST /api/templates/:id/apply";
+    const raw = await this.fetch<unknown>(`/api/templates/${id}/apply`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    const result = parseWithFallback<TemplateApplyResponse>(
+      raw,
+      TemplateApplyResponseSchema,
+      EMPTY_TEMPLATE_APPLY_RESPONSE,
+      { endpoint },
+    );
+    const squad = result.squad?.id ? result.squad : null;
+    const agents = result.agents.filter((agent) => agent.id !== "");
+    const skills = result.skills.filter((skill) => skill.name !== "");
+    if (!squad && agents.length === 0) {
+      throw new Error(`Malformed response from ${endpoint}`);
+    }
+    return { ...result, squad, agents, skills };
+  }
+
+  async updateTemplate(
+    id: string,
+    data: UpdateTemplateRequest,
+  ): Promise<TemplateSummary> {
+    const raw = await this.fetch<unknown>(`/api/templates/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+    return parseWithFallback(raw, TemplateSummarySchema, EMPTY_TEMPLATE_SUMMARY, {
+      endpoint: "PATCH /api/templates/:id",
+    });
+  }
+
+  async deleteTemplate(id: string): Promise<void> {
+    await this.fetch(`/api/templates/${id}`, { method: "DELETE" });
   }
 
   // Autopilots

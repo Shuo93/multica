@@ -99,6 +99,12 @@ The agent owner and workspace `owner`s and `admin`s can archive or restore an ag
 
 Archiving frees the agent's name, so a new agent can reuse it. If an active agent has taken the name by the time you restore, rename one of them first.
 
+## Templates [#templates]
+
+A [template](/workspaces#templates) stores an agent's configuration so that the same agent can be created again, in this workspace or in another one. To save one, open the agent's row menu or its detail page menu and choose **Save as template...**. The template keeps the instructions, description, conversation starters, emoji avatar, and the skills attached to the agent. Skill links in the instructions and conversation starters are stored as `$<skill name>` tokens, and a link to one of those skills becomes a link again when the template is used; a reference to any other skill stays a token and remains plain text. The runtime and the model are chosen when the template is used; environment variables and MCP configuration have to be set again on the new agent.
+
+To create an agent from a template, open the **+** menu on the **Agents** page and choose **Create from template...**. See [Create from a template](/agents-create#create-from-template).
+
 ## Next steps
 
 - [Create and configure an agent](/agents-create) — fill in the configuration yourself, or let AI draft it.
@@ -106,3 +112,4 @@ Archiving frees the agent's name, so a new agent can reuse it. If an active agen
 - [Squads](/squads) — let a leader pick the right member for the work.
 - [Daemon and runtimes](/daemon-runtimes) — where agents actually execute.
 - [Share an agent pool across a team](/team-agent-pool) — Access, runtime sharing, squads, and review handoffs for a whole team.
+- [Templates](/workspaces#templates) — save an agent's or squad's configuration and create it again in one step.

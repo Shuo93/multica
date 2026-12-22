@@ -9,6 +9,7 @@ parameter manual.
 - [Core model](#core-model)
 - [CLI / API entry points](#cli--api-entry-points)
 - [Copying an agent](#copying-an-agent)
+- [Templates](#templates)
 - [Field contracts](#field-contracts)
 - [Env and secrets](#env-and-secrets)
 - [Skill binding](#skill-binding)
@@ -112,6 +113,78 @@ multica agent copy <source-agent-id> --runtime-id <target> --model <model>  # cr
   `--runtime-config`), or have the agent's owner or a workspace owner/admin
   run `agent env set` after the copy exists (agents get 403).
 - `--no-skills` skips copying the source's skill bindings.
+
+## Templates
+
+A template keeps an agent's or a squad's portable configuration as a `.squad`
+package in the workspace's template library, so the same setup can be created
+again in this workspace or, through export and import, in another one. It
+holds what a squad export holds: names, descriptions, instructions,
+conversation starters, emoji avatars, member roles, the handoff mode, and the
+skills with their files. Only the skills attached to the members travel with
+it. Skill links in instructions and conversation starters are stored as
+`$<skill name>` tokens: applying the template turns a link to a carried skill
+back into a skill link, and a reference to any other skill stays a token and
+stays plain text. Applying a template recreates all of that in one
+server-side transaction: the skills, every agent member, and — for a squad
+template — the squad are created together, or nothing is.
+
+```bash
+multica template list --output json                 # add --kind agent or --kind squad to filter
+multica template show <template> --output json      # summary plus the parsed content preview
+multica template save --from-agent <agent> --output json
+multica template save --from-squad <squad> --name "<name>" --description "<text>" --output json
+multica template import --file ./package.squad --output json
+multica template export <template> --out ./package.squad
+multica template apply <template> --runtime-id <runtime-id> --output json
+multica template delete <template> --output json
+```
+
+`<template>` is a template UUID, or a name matched exactly and
+case-insensitively against the workspace's templates. Names are not unique:
+when several templates share the name the command fails and lists their IDs,
+so rerun it with the ID.
+
+- `save` takes exactly one of `--from-agent` or `--from-squad` (name or ID),
+  and the template's name defaults to the source's name. A squad source
+  follows the squad export rules: members you cannot access, restricted
+  skills, and archived members who are not the leader are left out, and the
+  leader is always included. The response's `notices` report it: one notice
+  with a `count` for the inaccessible members, one with a `count` for the
+  restricted skills, one that lists the archived members, and one per member
+  whose source had secret fields, naming the fields.
+- Never in a template: `custom_env`, `mcp_config`, `custom_args`,
+  `runtime_config`, OAuth connections, and the runtime binding. The preview's
+  `secret_fields` only record that the source had those fields, so after
+  applying you know what has to be supplied again.
+- `import` only registers the package as a template; it creates no skill,
+  agent, or squad. The kind follows the content: a package with exactly one
+  agent member and no human members becomes an agent template, every other
+  package a squad template.
+- `apply` requires `--runtime-id`, which every created agent binds to; the
+  created agents are private to the member who applies the template. Without
+  `--name`, the new squad or agent takes the template's name. Do not pass a
+  Qoder Cloud Agents runtime as `--runtime-id`: agents created from a
+  template do not carry the configuration it requires. Human member slots
+  are skipped and reported in `notices`. By default a skill with
+  the same name is reused (`--skill-conflict reuse`; `rename` creates a
+  suffixed copy, `fail` stops) and a conflicting agent name gets a numeric
+  suffix (`--agent-name-conflict rename`; `fail` stops). The JSON output
+  carries `squad.id` for a squad template and every `agents[].id`, which are
+  the ids to use for whatever comes next.
+- `export` writes the stored package to disk unchanged, and `delete` removes
+  only the template: skills, agents, and squads created from it stay. The
+  `name` in the package's `SQUAD.md` is the template's name: importing with a
+  different `--name` rewrites it, and renaming a template updates it, so an
+  exported package imports under the same name. The template's description
+  and usage count are not in the package: an imported template takes its
+  description from the package's `SQUAD.md` and starts at 0 uses.
+- Every notice is `{code, message, params}`: `code` names the kind of notice,
+  `params` holds the objects it is about, and `message` is the server's
+  English sentence, printed as is. A request that fails with an error code
+  answers `{error, code, params}` with an English `error`; the codes are
+  `template_invalid`, `runtime_required`, `runtime_not_usable`,
+  `skill_conflict`, and `agent_name_conflict`.
 
 ## Field contracts
 
@@ -362,14 +435,22 @@ capability belongs in a bound skill, not pasted into `instructions`.
 
 ## Side effects needing approval
 
-Read-only (safe): `agent get`, `agent skills list`. `agent env get` is also
-read-only, but humans only — agents get 403.
+Read-only (safe): `agent get`, `agent skills list`, `template list`, and
+`template show`. `template export` reads a template and writes its package to
+a local file. `agent env get` is also read-only, but humans only — agents get
+403.
 
 State-changing (require an explicit instruction — do not run speculatively):
 
 - `multica agent create` — creates a new agent.
 - `multica agent copy` — creates a new agent (a fork of an existing one); the
   source is left untouched.
+- `multica template save` / `multica template import` — adds a template to
+  the workspace's template library.
+- `multica template apply` — creates skills, agents, and (for a squad
+  template) a squad in one transaction.
+- `multica template delete` — removes a template; skills, agents, and squads
+  created from it stay.
 - `multica agent skills add` / `remove` / `set` — mutate bindings (`set` is
   destructive: it drops bindings not in the new list; to unbind one skill, use
   `remove`).

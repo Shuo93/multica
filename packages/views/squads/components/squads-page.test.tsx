@@ -12,6 +12,7 @@ import { SquadsPage } from "./squads-page";
 
 const mocks = vi.hoisted(() => ({
   squads: [] as Squad[],
+  members: [] as Array<{ user_id: string; role: string }>,
   openModal: vi.fn(),
   viewState: {
     scope: "all" as SquadsScope,
@@ -31,7 +32,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey?: readonly unknown[] }) => ({
-    data: options.queryKey?.[0] === "squads" ? mocks.squads : [],
+    data:
+      options.queryKey?.[0] === "squads"
+        ? mocks.squads
+        : options.queryKey?.[0] === "members"
+          ? mocks.members
+          : [],
     isLoading: false,
   }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -99,6 +105,7 @@ function renderPage() {
 
 beforeEach(() => {
   mocks.squads = [squad("s1", "Strike Team", "me"), squad("s2", "Design Crew", "someone")];
+  mocks.members = [];
   mocks.viewState.scope = "all";
   mocks.viewState.filters = { leaders: [], creators: [] };
   mocks.viewState.setScope.mockReset();
@@ -158,8 +165,39 @@ describe("SquadsPage header", () => {
 
     mocks.openModal.mockReset();
     await user.click(screen.getByRole("button", { name: "New squad" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Create from template/ }));
+    expect(mocks.openModal).toHaveBeenCalledWith("apply-template", { kind: "squad" });
+
+    mocks.openModal.mockReset();
+    await user.click(screen.getByRole("button", { name: "New squad" }));
     await user.click(await screen.findByRole("menuitem", { name: /Import squad/ }));
     expect(mocks.openModal).toHaveBeenCalledWith("import-squad");
+  });
+
+  it("saves a squad as a template from the row menu", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    const menus = screen.getAllByRole("button", { name: "Squad actions" });
+    await user.click(menus[0]!);
+    await user.click(await screen.findByRole("menuitem", { name: "Save as template..." }));
+    expect(mocks.openModal).toHaveBeenCalledWith("save-template", {
+      kind: "squad",
+      sourceId: "s2",
+      sourceName: "Design Crew",
+    });
+  });
+
+  it("offers no template save to a guest", async () => {
+    const user = userEvent.setup();
+    mocks.members = [{ user_id: "me", role: "guest" }];
+    renderPage();
+
+    const menus = screen.getAllByRole("button", { name: "Squad actions" });
+    await user.click(menus[0]!);
+
+    expect(await screen.findByRole("menuitem", { name: "Export squad" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Save as template..." })).not.toBeInTheDocument();
   });
 
   it("opens export squad from the row menu", async () => {

@@ -135,6 +135,24 @@ import { SquadDemo } from "@/components/demos/squad-demo";
 - **在应用中导出**：从小队列表的行菜单或小队详情页打开 **导出小队**，勾选要包含的成员与关联 skill，直接下载 `.squad` 包，或使用 **复制到工作区** 一键把包带入另一个工作区的导入流程。
 - **交由智能体导入**：点击小队页右上角的 **+** 并选择 **导入小队**，上传 `.squad`/`.zip` 包、选择包含 `SQUAD.md` 的本地文件夹，或粘贴公开 GitHub 链接，再选择执行智能体并填写可选定制要求。Multica 会创建一条指派给该智能体的任务，由其读取配置，在需要确认运行环境、人类席位或 skill 冲突时向你提问，并按需重建 skill、智能体与小队。
 
+## 模板 [#templates]
+
+[模板](/workspaces#templates)把小队保存为 `.squad` 包，让同一个小队可以直接再次创建，不必逐个添加成员。
+
+保存时，打开小队的行菜单或详情页的菜单，选择 **保存为模板...**。模板保留队长、其他智能体成员及其角色、小队指令、协作方式和成员的 skill。模板只携带绑定给成员的 skill。指令里的 skill 链接保存为 `$<skill 名>` 记号，指向模板所带 skill 的链接在应用模板后恢复为链接；指向其他 skill 的引用在应用后保留为文字，不会变成 skill 链接。无权访问的成员和受限 skill 不会进入模板，弹窗会分别说明有多少；已归档且不是队长的成员会列出名称；来源智能体配置过环境变量或 MCP 配置的成员，每个成员各有一条提示，列出需要重新填写的设置项。保存小队需要你有权访问它的队长。
+
+用模板创建小队时，在小队页面打开 **+** 菜单，选择 **从模板创建...**；也可以在 **设置 → 模板** 里点击模板旁的 **使用**：
+
+1. **选择模板。** 选中一个小队模板，预览会显示它的成员、角色、skill 和指令。
+2. **确认内容。** 检查将要创建的内容；不想沿用模板的名称时，可以在这里修改新小队的名称。
+3. **绑定运行时。** 为新智能体选择默认运行时，也可以指定模型。某个成员需要使用其他运行时时，勾选 **为个别成员单独指定运行时**，再为该成员选择。这一步不能选择 Qoder Cloud Agents 运行时：用模板创建的智能体不带这类运行时要求的配置。
+
+点击 **创建**。Multica 会一起创建 skill、每个智能体成员和小队；任何一步失败都不会创建任何内容。结果页会链接到小队和每个新智能体，显示每个 skill 的处理结果，并列出改名、复用等提示。
+
+新创建的智能体只有你自己可以运行，并且不带环境变量和 MCP 配置。模板里的人类成员只是占位，不会被加入新小队，需要时请在创建后手动添加。
+
+`.squad` 包也可以导入为模板：在 **设置 → 模板** 里点击 **导入模板** 并上传。**导出** 会把模板下载为 `.squad` 包，可以带到另一个工作区或部署中使用。包里带有模板的内容和名称，不带模板的说明和使用次数，导入后的模板说明取自包内 `SQUAD.md` 的说明，使用次数从 0 开始。希望由智能体重建配置并在过程中调整时，请使用 **导入小队**。
+
 ## 使用 CLI
 
 ```bash
@@ -147,6 +165,9 @@ multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 multica squad export <squad-id> --out ./product-delivery.squad
 multica squad export <squad-id> --dir ./product-delivery
+
+multica template save --from-squad <squad-id> --name "Product Delivery" --output json
+multica template apply <template> --runtime-id <runtime-id> --output json
 ```
 
 完整命令见 [使用 CLI](/cli)。

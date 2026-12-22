@@ -9,6 +9,8 @@ type ModalType =
   | "create-squad"
   | "export-squad"
   | "import-squad"
+  | "save-template"
+  | "apply-template"
   | "feedback"
   | "issue-set-parent"
   | "issue-mark-duplicate"

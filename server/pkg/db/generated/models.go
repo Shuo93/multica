@@ -2695,3 +2695,23 @@ type WorkspaceShareLink struct {
 	IsActive    bool               `json:"is_active"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
+
+type WorkspaceTemplate struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	Kind          string             `json:"kind"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	SourceType    string             `json:"source_type"`
+	SourceID      pgtype.UUID        `json:"source_id"`
+	Package       []byte             `json:"package"`
+	PackageDigest string             `json:"package_digest"`
+	SizeBytes     int32              `json:"size_bytes"`
+	MemberCount   int32              `json:"member_count"`
+	SkillCount    int32              `json:"skill_count"`
+	AppliedCount  int32              `json:"applied_count"`
+	LastAppliedAt pgtype.Timestamptz `json:"last_applied_at"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}

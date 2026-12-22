@@ -135,6 +135,24 @@ You can export any squad you can access into a portable `.squad` package (a stan
 - **Export from the app**: open **Export squad** from a squad's row menu or detail page to select which members and linked skills to include, download a `.squad` archive, or use **Copy to workspace** to hand the package straight into another workspace's import flow.
 - **Import with an agent**: click **+** on the Squads page and choose **Import squad**. Upload a `.squad`/`.zip` archive, select a local folder containing `SQUAD.md`, or paste a public GitHub URL, pick an agent in this workspace, and add optional customization notes. Multica creates an issue assigned to that agent, which reads the package, asks about workspace-specific mappings (runtimes, member slots, skill conflicts) if needed, and reconstructs the skills, agents, and squad.
 
+## Templates [#templates]
+
+A [template](/workspaces#templates) stores a squad as a `.squad` package, so the same squad can be created again without adding each member by hand.
+
+To save a squad as a template, open the squad's row menu or detail page menu and choose **Save as template...**. The template keeps the leader, the other agent members and their roles, the squad instructions, the collaboration mode, and the members' skills. The template carries only the skills attached to its members. Skill links in the instructions are stored as `$<skill name>` tokens, and a link to a skill the template carries becomes a link again when the template is applied. A reference to any other skill stays a token and remains plain text. Members you can't access and restricted skills are left out, and the dialog tells you how many of each. Archived members who are not the leader are listed by name, and each member whose agent had environment variables or MCP configuration gets a note naming the settings to supply again. You need access to the leader to save the squad.
+
+To create a squad from a template, open the **+** menu on the Squads page and choose **Create from template...**, or click **Use** next to the template under **Settings → Templates**:
+
+1. **Choose template.** Pick a squad template. The preview shows its members, roles, skills, and instructions.
+2. **Review contents.** Check what will be created and change the new squad's name if you don't want the template's name.
+3. **Bind runtimes.** Choose a default runtime and, optionally, a model for the new agents. To run a member on a different runtime, turn on **Override runtimes for individual members** and pick one for that member. Qoder Cloud Agents runtimes cannot be chosen here: agents created from a template do not carry the configuration they require.
+
+Click **Create**. Multica creates the skills, every agent member, and the squad together; if a step fails, nothing is created. The result page links to the squad and to each new agent, shows how each skill was handled, and lists notes such as renamed agents and reused skills.
+
+The new agents are private to you and start without environment variables or MCP configuration. Human members in the template are placeholders: they aren't added to the new squad, so add them afterwards.
+
+A `.squad` package can also become a template: click **Import template** under **Settings → Templates** and upload it. **Export** downloads a template as a `.squad` package to carry into another workspace or deployment. The package carries the template's content and name, not its description or usage count, so an imported template takes its description from the package and starts at 0 uses. To have an agent rebuild a package and adjust it along the way, use **Import squad** instead.
+
 ## Using the CLI
 
 ```bash
@@ -147,6 +165,9 @@ multica squad update <squad-id> --handoff-mode direct
 multica squad briefs <squad-id> --agent <agent-name-or-id>
 multica squad export <squad-id> --out ./product-delivery.squad
 multica squad export <squad-id> --dir ./product-delivery
+
+multica template save --from-squad <squad-id> --name "Product Delivery" --output json
+multica template apply <template> --runtime-id <runtime-id> --output json
 ```
 
 Full commands in [Using the CLI](/cli).

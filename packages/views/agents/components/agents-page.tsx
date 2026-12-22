@@ -4,7 +4,9 @@ import { useCallback, useMemo, useState } from "react";
 import {
   AlertCircle,
   Bot,
+  LayoutTemplate,
   Lock,
+  Plus,
 } from "@multica/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import type {
@@ -32,6 +34,7 @@ import {
 } from "@multica/core/agents/stores";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
+import { useModalStore } from "@multica/core/modals";
 import { useWorkspacePaths } from "@multica/core/paths";
 import {
   agentListOptions,
@@ -39,6 +42,12 @@ import {
 } from "@multica/core/workspace/queries";
 import { runtimeDisplayLabel, runtimeListOptions } from "@multica/core/runtimes";
 import { Button } from "@multica/ui/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@multica/ui/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
@@ -373,6 +382,7 @@ function LastActiveCell({ row }: { row: AgentListRow }) {
 
 export function AgentsPage(_props: AgentsPageProps = {}) {
   const { t } = useT("agents");
+  const { t: tTemplates } = useT("templates");
   const locale = useLocale();
   const wsId = useWorkspaceId();
   const paths = useWorkspacePaths();
@@ -728,10 +738,31 @@ export function AgentsPage(_props: AgentsPageProps = {}) {
               onToggleColumn={(key) => toggleColumn(key as AgentColumnKey)}
               sort={sort}
             />
-            <CollectionCreateButton
-              label={t(($) => $.page.new_agent)}
-              onClick={openCreate}
-            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<CollectionCreateButton label={t(($) => $.page.new_agent)} />}
+              />
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={openCreate} className="items-start">
+                  <Plus className="mt-0.5" />
+                  <span className="block">{t(($) => $.page.new_agent)}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="items-start"
+                  onClick={() =>
+                    useModalStore.getState().open("apply-template", { kind: "agent" })
+                  }
+                >
+                  <LayoutTemplate className="mt-0.5" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block">{tTemplates(($) => $.entry.from_template)}</span>
+                    <span className="block text-caption text-muted-foreground">
+                      {tTemplates(($) => $.entry.from_template_desc)}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />

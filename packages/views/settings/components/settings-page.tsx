@@ -26,6 +26,7 @@ import { LabelsTab } from "./labels-tab";
 import { WorkflowsTab } from "../../workflows/workflows-tab";
 import { PropertiesTab } from "./properties-tab";
 import { QuickActionsTab } from "./quick-actions-tab";
+import { TemplatesTab } from "./templates-tab";
 import { KeyboardShortcutsTab } from "./keyboard-shortcuts-tab";
 import { VoiceInputTab } from "./voice-input-tab";
 import { PluginsTab } from "./plugins-tab";
@@ -120,6 +121,8 @@ function renderTabContent(
       return <PropertiesTab />;
     case "quick-actions":
       return <QuickActionsTab />;
+    case "templates":
+      return <TemplatesTab />;
     case "code":
       return <CodeTab />;
     case "channels":

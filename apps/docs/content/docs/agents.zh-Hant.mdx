@@ -99,6 +99,12 @@ AI 代理 owner 和工作區 `owner`、`admin` 都可以歸檔或恢復 AI 代�
 
 歸檔會釋放 AI 代理的名稱，新的 AI 代理可以使用同名。恢復時如果已有未歸檔的 AI 代理使用了這個名稱，需要先重新命名其中一個。
 
+## 模板 [#templates]
+
+[模板](/workspaces#templates)儲存 AI 代理的配置，讓同一個 AI 代理可以在本工作區或另一個工作區裡再次建立。儲存時，開啟 AI 代理的行選單或詳情頁的選單，選擇 **Save as template...**。模板保留指令、描述、對話開場建議、表情符號頭像和 AI 代理繫結的 skill。指令和對話開場建議裡的 skill 連結儲存為 `$<skill 名>` 記號，指向這些 skill 的連結在使用模板時恢復為連結；指向其他 skill 的引用在使用模板後保留為文字，不會變成 skill 連結。執行時和模型在使用模板時選擇；環境變數和 MCP 配置需要在建立出的 AI 代理上重新設定。
+
+用模板建立 AI 代理時，在 **AI 代理** 頁面開啟 **+** 選單，選擇 **Create from template...**。見[從模板建立 AI 代理](/agents-create#create-from-template)。
+
 ## 接下來
 
 - [建立和配置 AI 代理](/agents-create) — 自己填寫配置，或讓 AI 幫你寫草稿。
@@ -106,3 +112,4 @@ AI 代理 owner 和工作區 `owner`、`admin` 都可以歸檔或恢復 AI 代�
 - [小隊](/squads) — 讓隊長根據任務選擇合適的成員。
 - [守護程式與執行時](/daemon-runtimes) — 瞭解 AI 代理實際在哪裡執行。
 - [團隊共享 AI 代理池](/team-agent-pool) — 面向整個團隊的 Access、執行時共享、小隊和審查交接。
+- [模板](/workspaces#templates) — 儲存 AI 代理或小隊的配置，一步重新建立。

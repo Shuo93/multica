@@ -28,6 +28,7 @@ import {
 import { CollectionPageState } from "../../layout/collection-page";
 import {
   Bot,
+  Bookmark,
   ChevronDown,
   Crown,
   Download,
@@ -108,6 +109,7 @@ export function SquadDetailPage() {
   const { t } = useT("squads");
   const { t: tLayout } = useT("layout");
   const { t: tCommon } = useT("common");
+  const { t: tTemplates } = useT("templates");
   const workspace = useCurrentWorkspace();
   const wsId = useWorkspaceId();
   const p = useWorkspacePaths();
@@ -376,6 +378,20 @@ export function SquadDetailPage() {
                 >
                   <Download className="size-3.5" />
                   {t(($) => $.page.export_action)}
+                </DropdownMenuItem>
+              )}
+              {!archived && myRole !== "guest" && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    useModalStore.getState().open("save-template", {
+                      kind: "squad",
+                      sourceId: squad.id,
+                      sourceName: squad.name,
+                    })
+                  }
+                >
+                  <Bookmark className="size-3.5" />
+                  {tTemplates(($) => $.entry.save_as_template)}
                 </DropdownMenuItem>
               )}
               {canManage && !archived && (

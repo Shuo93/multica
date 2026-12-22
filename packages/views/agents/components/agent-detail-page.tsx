@@ -5,6 +5,7 @@ import { useRegisterCommandBarContext } from "../../search/register-context";
 import {
   AlertCircle,
   Archive,
+  Bookmark,
   Copy,
   Hash,
   Link2,
@@ -121,6 +122,7 @@ interface AgentDetailPageProps {
 
 export function AgentDetailPage({ agentId }: AgentDetailPageProps) {
   const { t } = useT("agents");
+  const { t: tTemplates } = useT("templates");
   const wsId = useWorkspaceId();
   const [scrollParent, setScrollParent] = useState<HTMLDivElement | null>(null);
   const paths = useWorkspacePaths();
@@ -564,6 +566,20 @@ export function AgentDetailPage({ agentId }: AgentDetailPageProps) {
             >
               <Copy />
               {t(($) => $.row_actions.duplicate)}
+            </DropdownMenuItem>
+          )}
+          {!isArchived && (
+            <DropdownMenuItem
+              onClick={() =>
+                useModalStore.getState().open("save-template", {
+                  kind: "agent",
+                  sourceId: agent.id,
+                  sourceName: agent.name,
+                })
+              }
+            >
+              <Bookmark />
+              {tTemplates(($) => $.entry.save_as_template)}
             </DropdownMenuItem>
           )}
           {canEdit.allowed && !isArchived && hasActiveWork && (

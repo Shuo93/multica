@@ -6,6 +6,8 @@ export {
   clientErrorMessage,
   dispatchReasonCode,
   errorCode,
+  errorMessage,
+  errorParams,
   isAccessNotAllowedError,
   PreviewTooLargeError,
   PreviewUnsupportedError,

@@ -81,6 +81,15 @@ describe("RuntimePicker (creation studio)", () => {
   beforeEach(() => cleanup());
   afterEach(() => cleanup());
 
+  it("shows the label it is given in place of the agent form's wording", () => {
+    const { container, unmount } = renderPicker();
+    expect(container.querySelector("label")?.textContent).toBe("Runtime");
+    unmount();
+
+    const custom = renderPicker({ label: "Default runtime" });
+    expect(custom.container.querySelector("label")?.textContent).toBe("Default runtime");
+  });
+
   it("keeps an overlong runtime name ellipsized inside the trigger instead of overflowing", () => {
     // Same flex-row truncation contract as ModelDropdown: the label needs
     // min-w-0 or it overflows the picker when names grow long.

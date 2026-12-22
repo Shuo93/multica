@@ -2766,6 +2766,19 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				})
 			})
 
+			r.Route("/api/templates", func(r chi.Router) {
+				r.Get("/", h.ListTemplates)
+				r.Post("/", h.CreateTemplate)
+				r.Post("/import", h.ImportTemplate)
+				r.Route("/{id}", func(r chi.Router) {
+					r.Get("/", h.GetTemplate)
+					r.Patch("/", h.UpdateTemplate)
+					r.Delete("/", h.DeleteTemplate)
+					r.Get("/export", h.ExportTemplate)
+					r.Post("/apply", h.ApplyTemplate)
+				})
+			})
+
 			// Squad leader evaluation (writes to activity_log)
 			r.Post("/api/issues/{id}/squad-evaluated", h.RecordSquadLeaderEvaluation)
 

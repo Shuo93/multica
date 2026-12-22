@@ -865,6 +865,62 @@ func (c *APIClient) ImportSkillFile(ctx context.Context, fileData []byte, filena
 	return wrapBodyRead(req, json.NewDecoder(resp.Body).Decode(out))
 }
 
+// ImportTemplateFile imports a .squad package as a workspace template by
+// POSTing it as multipart/form-data to /api/templates/import. A non-empty
+// name overrides the template name. The import result is decoded into out.
+func (c *APIClient) ImportTemplateFile(ctx context.Context, fileData []byte, filename, name string, out any) error {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	part, err := writer.CreateFormFile("file", filepath.Base(filename))
+	if err != nil {
+		return fmt.Errorf("create form file: %w", err)
+	}
+	if _, err := part.Write(fileData); err != nil {
+		return fmt.Errorf("write file data: %w", err)
+	}
+	if name != "" {
+		if err := writer.WriteField("name", name); err != nil {
+			return fmt.Errorf("write name field: %w", err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return fmt.Errorf("close multipart writer: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/templates/import", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	c.setHeaders(req)
+
+	httpClient := c.HTTPClient
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining > httpClient.Timeout {
+			clientCopy := *httpClient
+			clientCopy.Timeout = remaining
+			httpClient = &clientCopy
+		}
+	}
+
+	resp, err := httpClient.Do(req)
+	err = wrapTransport(req, err)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return newHTTPError(http.MethodPost, "/api/templates/import", resp)
+	}
+	if out == nil {
+		return nil
+	}
+	return wrapBodyRead(req, json.NewDecoder(resp.Body).Decode(out))
+}
+
 // UploadPrivatePlugin installs workspace-private Plugin archive bytes. The
 // filename is transport metadata only; the Server derives source identity from
 // validated manifest content and digests.

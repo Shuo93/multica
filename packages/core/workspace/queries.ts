@@ -23,6 +23,9 @@ export const workspaceKeys = {
   squadBriefs: (wsId: string, squadId: string) =>
     ["workspaces", wsId, "squads", squadId, "briefs"] as const,
   skills: (wsId: string) => ["workspaces", wsId, "skills"] as const,
+  templates: (wsId: string) => ["workspaces", wsId, "templates"] as const,
+  template: (wsId: string, templateId: string) =>
+    ["workspaces", wsId, "templates", "detail", templateId] as const,
   mcpServers: (wsId: string) => ["workspaces", wsId, "mcp-servers"] as const,
 };
 

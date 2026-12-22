@@ -11,6 +11,7 @@ import {
   HardDrive,
   Keyboard,
   KeyRound,
+  LayoutTemplate,
   ListPlus,
   MessagesSquare,
   Mic,
@@ -228,6 +229,15 @@ export function useVisibleSettingsTabs({
                 adminOnly: true,
               }),
               entry("quick-actions", t(($) => $.page.tabs.quick_actions), Zap, {
+                wide: true,
+              }),
+            ],
+          },
+          {
+            key: "team",
+            label: t(($) => $.page.groups.team),
+            entries: [
+              entry("templates", t(($) => $.page.tabs.templates), LayoutTemplate, {
                 wide: true,
               }),
             ],

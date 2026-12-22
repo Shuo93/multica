@@ -733,12 +733,14 @@
       "channels": "Messaging",
       "workflows": "Workflows",
       "voice_input": "Voice input",
-      "multica_mcp": "Multica MCP"
+      "multica_mcp": "Multica MCP",
+      "templates": "Templates"
     },
     "groups": {
       "personal": "Personal",
       "workspace": "Workspace",
       "issues": "Issues & workflow",
+      "team": "Team",
       "connections": "Connections & extensions",
       "device": "This device"
     },

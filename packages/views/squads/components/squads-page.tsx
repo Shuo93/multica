@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  Bookmark,
   Download,
   ExternalLink,
+  LayoutTemplate,
   Loader2,
   Plus,
   Trash2,
@@ -226,12 +228,15 @@ function ArchiveSquadDialog({
 function SquadRowActions({
   squad,
   canManage,
+  canSaveTemplate,
 }: {
   squad: Squad;
   canManage: boolean;
+  canSaveTemplate: boolean;
 }) {
   const { t } = useT("squads");
   const { t: tCommon } = useT("common");
+  const { t: tTemplates } = useT("templates");
   const p = useWorkspacePaths();
   const intentNavigate = useIntentNavigate();
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -261,6 +266,20 @@ function SquadRowActions({
           <Download className="size-3.5" />
           {t(($) => $.page.export_action)}
         </DropdownMenuItem>
+        {canSaveTemplate ? (
+          <DropdownMenuItem
+            onClick={() =>
+              useModalStore.getState().open("save-template", {
+                kind: "squad",
+                sourceId: squad.id,
+                sourceName: squad.name,
+              })
+            }
+          >
+            <Bookmark className="size-3.5" />
+            {tTemplates(($) => $.entry.save_as_template)}
+          </DropdownMenuItem>
+        ) : null}
         {canManage ? (
           <>
             <DropdownMenuSeparator />
@@ -287,12 +306,15 @@ function SquadRowActions({
 
 function SquadCreateMenu({
   onCreate,
+  onFromTemplate,
   onImport,
 }: {
   onCreate: () => void;
+  onFromTemplate: () => void;
   onImport: () => void;
 }) {
   const { t } = useT("squads");
+  const { t: tTemplates } = useT("templates");
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -305,6 +327,15 @@ function SquadCreateMenu({
             <span className="block">{t(($) => $.page.create_blank)}</span>
             <span className="block text-caption text-muted-foreground">
               {t(($) => $.page.create_blank_desc)}
+            </span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onFromTemplate} className="items-start">
+          <LayoutTemplate className="mt-0.5" />
+          <span className="min-w-0 flex-1">
+            <span className="block">{tTemplates(($) => $.entry.from_template)}</span>
+            <span className="block text-caption text-muted-foreground">
+              {tTemplates(($) => $.entry.from_template_desc)}
             </span>
           </span>
         </DropdownMenuItem>
@@ -445,6 +476,13 @@ export function SquadsPage() {
     return me?.role === "owner" || me?.role === "admin";
   }, [members, currentUser]);
 
+  const isGuest = useMemo(
+    () =>
+      !!currentUser &&
+      members.find((mem: MemberWithUser) => mem.user_id === currentUser.id)?.role === "guest",
+    [members, currentUser],
+  );
+
   const scope = useSquadsViewStore((s) => s.scope);
   const setScope = useSquadsViewStore((s) => s.setScope);
   const sortField = useSquadsViewStore((s) => s.sortField);
@@ -460,6 +498,8 @@ export function SquadsPage() {
 
   const hasActiveFilters = countActiveFilters(filters) > 0;
   const openCreateSquad = () => useModalStore.getState().open("create-squad");
+  const openFromTemplate = () =>
+    useModalStore.getState().open("apply-template", { kind: "squad" });
   const openImportSquad = () => useModalStore.getState().open("import-squad");
 
   const workspaceSlug = workspace?.slug;
@@ -670,6 +710,7 @@ export function SquadsPage() {
             />
             <SquadCreateMenu
               onCreate={openCreateSquad}
+              onFromTemplate={openFromTemplate}
               onImport={openImportSquad}
             />
           </>
@@ -689,7 +730,11 @@ export function SquadsPage() {
           getRowHref={(squad) => p.squadDetail(squad.id)}
           getRowTitle={(squad) => squad.name}
           rowMenu={(squad) => (
-            <SquadRowActions squad={squad} canManage={canManage(squad)} />
+            <SquadRowActions
+              squad={squad}
+              canManage={canManage(squad)}
+              canSaveTemplate={!isGuest}
+            />
           )}
           sort={sort}
           empty={
