@@ -1,9 +1,19 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Scan, TriangleAlert, X } from "@multica/ui/icons";
+import type { ReactNode, Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useReducedMotion } from "@multica/core/appearance";
+import { UI_EASE_IN, UI_EASE_OUT, UI_MOTION_DURATION } from "@multica/ui/lib/motion";
+import { ArrowUp, ListEnd, Scan, TriangleAlert, X } from "@multica/ui/icons";
 import { IconButton } from "@multica/ui/components/common/icon-button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuShortcut,
+  ContextMenuTrigger,
+} from "@multica/ui/components/ui/context-menu";
 import { toast } from "sonner";
 import { cn } from "@multica/ui/lib/utils";
 import {
@@ -23,13 +33,15 @@ import { SubmitButton } from "@multica/ui/components/common/submit-button";
 import { ChatAddMenu } from "./chat-add-menu";
 import { CHAT_COLUMN, CHAT_GUTTER } from "./chat-column";
 import { useChatStore, DRAFT_NEW_SESSION } from "@multica/core/chat";
+import { getCurrentWsId } from "@multica/core/platform";
 import { attachmentToDraftUpload, type DraftUpload } from "@multica/core/drafts";
 import { createLogger } from "@multica/core/logger";
+import { hasActiveSkillRef } from "@multica/core/markdown";
 import { useShortcut, type ShortcutChord } from "@multica/core/shortcuts";
 import { ShortcutKeycaps } from "../../common/shortcut-keycaps";
 import type { MentionItem } from "../../editor/extensions/mention-suggestion";
 import { escapeMarkdownLabel } from "../../editor/utils/escape-markdown-label";
-import type { Attachment, Project } from "@multica/core/types";
+import type { AgentSkillSummary, Attachment, ChatSendOptions, Project } from "@multica/core/types";
 import { ProjectPicker } from "../../projects/components/project-picker";
 import { ClearablePillButton } from "../../common/pill-button";
 import { StorageLimitNotice } from "../../billing/storage-limit-notice";
@@ -41,8 +53,10 @@ import {
   VoiceMicButton,
   VoiceSetupDialog,
   VoiceStrip,
+  type ComposerVoice,
 } from "../../voice";
-import { useCommentDraftStore } from "@multica/core/issues/stores";
+import { alternateSubmitShortcut } from "../../editor/extensions/submit-shortcut";
+import { useCommentDraftStore, useCommentComposerStore, type RunningAgentReply } from "@multica/core/issues/stores";
 import { composeAnnotatedReply, EMPTY_REPLY_ANNOTATIONS, hasReplyIntent } from "@multica/core/drafts/reply-annotation";
 import { ReplyAnnotations } from "../../issues/components/reply-annotations";
 import type { ChatAnnotations } from "./use-chat-annotations";
@@ -71,12 +85,21 @@ function isAttachmentReferenced(content: string, attachment: Attachment): boolea
   return attachmentReferenceUrls(attachment).some((url) => content.includes(url));
 }
 
+export interface ChatInputHandle {
+  /** Include local edits still inside the editor debounce before starting a queue edit. */
+  hasDraft: () => boolean;
+}
+
 interface ChatInputProps {
+  ref?: Ref<ChatInputHandle>;
+  /** Shown once if typing or uploading delays an explicit queue edit. */
+  restoreDeferredMessage?: string;
   onSend: (
     content: string,
     attachmentIds: string[] | undefined,
     commitInput: (options?: { extraDraftKeys?: string[]; clearEditor?: boolean }) => void,
     draftAttachments: Attachment[],
+    options?: ChatSendOptions,
   ) => void | boolean | Promise<void | boolean>;
   restoreDraftRequest?: {
     id: string;
@@ -99,6 +122,14 @@ interface ChatInputProps {
   } | null;
   /** Consumes the request even when the composer cannot send right now. */
   onConversationStarterApplied?: () => void;
+  /** Text to put into the draft for editing, never sent. An empty draft takes
+   * it as is; an existing draft keeps its content and gets it appended. */
+  draftInsertRequest?: {
+    id: number;
+    content: string;
+  } | null;
+  /** Consumes the request even when the composer cannot take it right now. */
+  onDraftInsertApplied?: () => void;
   /**
    * Fired when — and only when — the restore's content/attachments were written
    * into the draft. A restore the composer cannot apply yet (the user has work
@@ -118,6 +149,7 @@ interface ChatInputProps {
   allowSubmitWhileRunning?: boolean;
   /** Server-confirmed permission and capability for this exact running turn. */
   canSteerWhileRunning?: boolean;
+  hasOrderedFollowUps?: boolean;
   disabled?: boolean;
   /** True when the user has no agent available — disables the editor and
    *  surfaces a distinct placeholder. Kept separate from `disabled` so
@@ -137,6 +169,11 @@ interface ChatInputProps {
   agentRuntimeRequired?: boolean;
   /** Name of the currently selected agent, used in the placeholder. */
   agentName?: string;
+  /** Optional custom placeholder used while the composer is active/enabled. */
+  placeholderOverride?: string;
+  /** Skills the `/` picker lists. Omitted for composers that are not talking
+   *  to a workspace agent (Agent Builder), which then have no `/` picker. */
+  slashSkills?: AgentSkillSummary[];
   /** Rendered at the bottom-left of the input bar — typically the agent picker. */
   leftAdornment?: ReactNode;
   /** Chat @ suggestions: current/recent issue/project entries. */
@@ -178,22 +215,29 @@ const PAGE_CONTEXT_SHORTCUT = {
 } satisfies ShortcutChord;
 
 export function ChatInput({
+  ref,
   onSend,
   restoreDraftRequest,
+  restoreDeferredMessage,
   conversationStarterRequest,
   onConversationStarterApplied,
+  draftInsertRequest,
+  onDraftInsertApplied,
   onRestoreDraftApplied,
   uploadEnabled: uploadAllowed,
   onStop,
   isRunning,
   allowSubmitWhileRunning,
   canSteerWhileRunning,
+  hasOrderedFollowUps,
   disabled,
   noAgent,
   agentArchived,
   agentAccessRevoked,
   agentRuntimeRequired,
   agentName,
+  placeholderOverride,
+  slashSkills,
   leftAdornment,
   contextItems,
   pageContext,
@@ -212,6 +256,14 @@ export function ChatInput({
   const { t: tEditor } = useT("editor");
   const { t: tIssues } = useT("issues");
   const sendShortcut = useShortcut("send");
+  const altSendShortcut = useMemo(() => alternateSubmitShortcut(sendShortcut), [sendShortcut]);
+  const defaultRunReply = useCommentComposerStore((s) => s.runningAgentReply);
+  // A capability update must not let a later ordinary message jump ahead.
+  // The alternate action still offers an explicit steer once supported.
+  const queueByDefault = defaultRunReply === "after_run" || !!hasOrderedFollowUps;
+  // One-shot mode for the submit in flight: set by Alt+Send or the send
+  // button's context menu, consumed by the next `onSubmit`, never persisted.
+  const submitModeOverrideRef = useRef<RunningAgentReply | null>(null);
   const editorRef = useRef<ContentEditorRef>(null);
   const editorAreaRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -270,7 +322,9 @@ export function ChatInput({
   // Saved annotations always carry a note, so they are sendable on their own.
   const hasNothingToSend = isEmpty && !inputDraft.trim() && annotations.length === 0;
   const appliedRestoreIdRef = useRef<string | null>(null);
+  const notifiedRestoreIdRef = useRef<string | null>(null);
   const appliedConversationStarterIdRef = useRef<number | null>(null);
+  const appliedDraftInsertIdRef = useRef<number | null>(null);
   const editorKey = editorKeyOverride ?? CHAT_COMPOSER_EDITOR_KEY;
 
   // Leaving the page drops what was attached to it, so coming back later
@@ -299,6 +353,38 @@ export function ChatInput({
   // `draftKey` answers "what is selected"; this answers "what is loaded". Every
   // write the editor drives must use the latter.
   const editorDraftKeyRef = useRef(draftKey);
+  const uploadPlaceholdersRef = useRef(new Map<string, {
+    seen: Set<string>;
+    present: Set<string>;
+  }>());
+
+  // Pending placeholders do not serialize into markdown. Only an id actually
+  // shown and then removed from this document establishes deletion. Defer the
+  // store prune until settlement or leaving the draft so undo can restore it.
+  const pruneDeletedPendingUploads = useCallback((key: string) => {
+    const placeholders = uploadPlaceholdersRef.current.get(key);
+    if (!placeholders) return;
+    const { seen, present } = placeholders;
+    const uploads = useChatStore.getState().inputDraftAttachments[key] ?? EMPTY_UPLOADS;
+    for (const upload of uploads) {
+      if (
+        upload.status === "uploading" &&
+        seen.has(upload.clientUploadId) &&
+        !present.has(upload.clientUploadId)
+      ) {
+        useChatStore.getState().removeInputDraftUpload(key, upload.clientUploadId);
+      }
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    const placeholders = uploadPlaceholdersRef.current;
+    return () => {
+      for (const key of placeholders.keys()) {
+        pruneDeletedPendingUploads(key);
+      }
+    };
+  }, [pruneDeletedPendingUploads]);
 
   // Write a document into a draft slot: text, plus a prune of the attachments
   // its body no longer references (deleting an image's markdown drops the
@@ -315,8 +401,8 @@ export function ChatInput({
       if (uploads.length === 0) return;
       // Prune only COMPLETED uploads the body no longer references — deleting
       // an image's markdown drops the staged upload with it. Placeholders
-      // (uploading / failed / interrupted) have no body reference yet; the
-      // status chips are their only UI, so they must survive every keystroke.
+      // (uploading / failed / interrupted) have no body reference yet. Pending
+      // deletions are reconciled from the live document when leaving the draft.
       const referenced = uploads.filter(
         (u) => u.status !== "uploaded" || isAttachmentReferenced(markdown, u.attachment),
       );
@@ -372,6 +458,10 @@ export function ChatInput({
   } = useCoordinatedUploads(uploadBinding, storeUploads, {}, uploadGate, editorRef, {
     resolveUploadTarget: () => makeUploadBinding(editorDraftKeyRef.current),
     liveRegistryKey: `chat:${loadedDraftKey}`,
+    isUploadPlaceholderDeleted: (id) => {
+      const placeholders = uploadPlaceholdersRef.current.get(editorDraftKeyRef.current);
+      return placeholders?.seen.has(id) === true && !placeholders.present.has(id);
+    },
   });
 
   // Move the editor from the draft it holds to the draft that is selected.
@@ -415,6 +505,8 @@ export function ChatInput({
       logger.debug("input.draft flush on key change", { from: loadedKey, to: draftKey });
       commitDraft(loadedKey, pending);
     }
+    pruneDeletedPendingUploads(loadedKey);
+    uploadPlaceholdersRef.current.delete(loadedKey);
     editorDraftKeyRef.current = draftKey;
     setLoadedDraftKey(draftKey);
     if (!deferredAdoptRef.current) return;
@@ -423,7 +515,7 @@ export function ChatInput({
     logger.debug("input.draft adopting after upload settled", { key: draftKey });
     editorRef.current?.adoptContent(incoming);
     setIsEmpty(!incoming.trim());
-  }, [draftKey, uploadGate.uploading, commitDraft]);
+  }, [draftKey, uploadGate.uploading, commitDraft, pruneDeletedPendingUploads]);
 
   // Grab keyboard focus when the owner bumps `focusRequest` (a new chat was
   // started) so the user can type immediately. The editor's `focus()` latches
@@ -434,9 +526,31 @@ export function ChatInput({
     editorRef.current?.focus();
   }, [focusRequest]);
 
+  // Flush into the subscribed draft before waiting. Reading the live editor
+  // alone can miss the next change if a character is typed and erased inside
+  // one debounce interval (the persisted value would remain empty).
+  const hasDraft = useCallback(() => {
+    if (editorDraftKeyRef.current !== draftKey) return true;
+    const pending = editorRef.current?.flushPendingUpdate();
+    if (pending != null) {
+      commitDraft(draftKey, pending);
+      setIsEmpty(!pending.trim());
+    }
+    const drafts = useChatStore.getState();
+    return !!(drafts.inputDrafts[draftKey]?.trim() ||
+      drafts.inputDraftAttachments[draftKey]?.length || editorRef.current?.hasActiveUploads());
+  }, [commitDraft, draftKey]);
+  useImperativeHandle(ref, () => ({
+    // A focus change can commit DOM text before the editor processes its
+    // mutation. Only the preflight may veto on this non-reactive signal.
+    hasDraft: () => hasDraft() ||
+      !!editorAreaRef.current?.querySelector('[contenteditable="true"]')?.textContent?.trim(),
+  }), [hasDraft]);
+
   useEffect(() => {
     if (!restoreDraftRequest) {
       appliedRestoreIdRef.current = null;
+      notifiedRestoreIdRef.current = null;
       return;
     }
     if (appliedRestoreIdRef.current === restoreDraftRequest.id) return;
@@ -454,7 +568,12 @@ export function ChatInput({
     // pending and this effect re-runs on every draft change, so the restore
     // lands as soon as the user sends or clears what they were typing. Marking
     // it done here would strand it for the rest of this composer's life.
-    if (inputDraft.trim() || draftUploads.length > 0) {
+    if (inputDraft.trim() || draftUploads.length > 0 ||
+      (draftKeyOverride && (loadedDraftKey !== draftKey || uploadGate.uploading || hasDraft()))) {
+      if (restoreDeferredMessage && notifiedRestoreIdRef.current !== restoreDraftRequest.id) {
+        notifiedRestoreIdRef.current = restoreDraftRequest.id;
+        toast.info(restoreDeferredMessage);
+      }
       logger.debug("input.restore waiting: draft has content", {
         draftKey,
         restoreId: restoreDraftRequest.id,
@@ -474,6 +593,11 @@ export function ChatInput({
     draftKey,
     inputDraft,
     draftUploads,
+    draftKeyOverride,
+    loadedDraftKey,
+    uploadGate.uploading,
+    hasDraft,
+    restoreDeferredMessage,
     onRestoreDraftApplied,
     restoreDraftRequest,
     setInputDraft,
@@ -515,6 +639,8 @@ export function ChatInput({
       return hasReplyIntent(raw, current) ? composeAnnotatedReply(raw, current) : "";
     },
     onSubmit: async (content: string): Promise<boolean> => {
+      const forcedMode = submitModeOverrideRef.current;
+      submitModeOverrideRef.current = null;
       editorScrubbedRef.current = false;
       // Same tick as `normalize`, so this is exactly what `content` quotes.
       const annotationKeyAtSend = annotationDraftKey;
@@ -557,6 +683,7 @@ export function ChatInput({
       // activeSessionId synchronously, so reading it after onSend would point
       // at the new session and leave the old draft orphaned.
       const keyAtSend = draftKey;
+      const workspaceIdAtSend = getCurrentWsId();
       // Stale-submit guard (MUL-5181 P0): snapshot the sent draft's persisted
       // value, flushing the editor's pending debounce first so pre-submit
       // typing is inside the snapshot. A late success may only clear what it
@@ -571,6 +698,9 @@ export function ChatInput({
       const commitInput = (options?: { extraDraftKeys?: string[]; clearEditor?: boolean }) => {
         if (committed) return;
         committed = true;
+        // The success fallback below also calls commitInput. Draft keys can
+        // match across workspaces even when the drafts have different owners.
+        if (getCurrentWsId() !== workspaceIdAtSend) return;
         // `clearEditor === false` means the owner sent fire-and-forget while the
         // user had already navigated to another session. The editor instance is
         // shared across sessions, so it now shows (and the user may be typing
@@ -629,7 +759,16 @@ export function ChatInput({
         commitInput,
         draftAttachments.filter((attachment) => uniqueActiveIds.includes(attachment.id)),
       ] as const;
-      const accepted = await onSend(...sendArgs);
+      // The server may already be running a turn while this composer still
+      // looks idle. Queue opts out of steering even then. An idle session
+      // still starts its first turn immediately.
+      const skill = hasActiveSkillRef(content);
+      const queue = (isRunning && (canSteerWhileRunning !== true || skill)) ||
+        (forcedMode ? forcedMode === "after_run" : queueByDefault);
+      const accepted = await onSend(...sendArgs, {
+        queue: !!queue,
+        preserveOrder: !forcedMode && defaultRunReply === "steer" && !skill,
+      });
       // Owner rejected the send (or threw, which useComposerSubmit also treats
       // as a rejection): the draft was never committed, so it stays put for
       // retry. Only a commit — here or by the owner — clears it.
@@ -689,6 +828,39 @@ export function ChatInput({
     t,
   ]);
 
+  // Same once-per-click consumption as a starter, but nothing is sent. Text
+  // already in the draft stays, including an upload still in flight: its
+  // placeholder never reaches the markdown, so replacing the document would
+  // drop it. Appending through the editor keeps it and commits via onUpdate.
+  useLayoutEffect(() => {
+    if (!draftInsertRequest) return;
+    if (appliedDraftInsertIdRef.current === draftInsertRequest.id) return;
+    appliedDraftInsertIdRef.current = draftInsertRequest.id;
+    onDraftInsertApplied?.();
+    if (disabled || noAgent || editorDraftKeyRef.current !== draftKey) return;
+
+    const editor = editorRef.current;
+    if (!editor) return;
+    const pending = editor.flushPendingUpdate();
+    if (pending != null) commitDraft(draftKey, pending);
+    const draft = useChatStore.getState();
+    const hasDraft =
+      !!editor.getMarkdown().trim() ||
+      !!(draft.inputDrafts[draftKey] ?? "").trim() ||
+      (draft.inputDraftAttachments[draftKey]?.length ?? 0) > 0 ||
+      editor.hasActiveUploads();
+    const { content } = draftInsertRequest;
+    if (!content.trim()) return;
+    if (hasDraft) {
+      if (!editor.insertMarkdownAtEnd(content)) return;
+    } else {
+      commitDraft(draftKey, content);
+      editor.adoptContent(content);
+    }
+    setIsEmpty(false);
+    editor.focus("end");
+  }, [commitDraft, disabled, draftInsertRequest, draftKey, noAgent, onDraftInsertApplied]);
+
   const placeholder = agentAccessRevoked
     ? t(($) => $.input.placeholder_access_revoked)
     : noAgent
@@ -699,9 +871,11 @@ export function ChatInput({
         : agentRuntimeRequired
           ? t(($) => $.input.placeholder_runtime_required)
         : t(($) => $.input.placeholder_archived)
-      : agentName
-        ? t(($) => $.input.placeholder_named, { name: agentName })
-        : t(($) => $.input.placeholder_default);
+        : placeholderOverride
+          ? placeholderOverride
+          : agentName
+            ? t(($) => $.input.placeholder_named, { name: agentName })
+            : t(($) => $.input.placeholder_default);
 
   const uploadEnabled = !!uploadAllowed && !disabled && !noAgent;
   // Lock only while the send request itself is creating/resolving the target
@@ -715,10 +889,41 @@ export function ChatInput({
     !isProjectUpdating;
   const selectedProject = projects.find((project) => project.id === projectId);
   const canSubmitNow = !disabled && !noAgent && (!isRunning || !!allowSubmitWhileRunning);
-  const showRunHint = isRunning && allowSubmitWhileRunning && canSteerWhileRunning !== undefined
-    && !hasNothingToSend && !disabled && !noAgent;
-  const willSteer = canSteerWhileRunning && draftUploads.length === 0
-    && !inputDraft.includes("](slash://skill/");
+  const hasSkillRef = hasActiveSkillRef(inputDraft);
+  const sendsWhileRunning =
+    !!isRunning &&
+    !!allowSubmitWhileRunning &&
+    !disabled &&
+    !noAgent;
+  // Attachments ride the running turn (the server inlines their references);
+  // only an active member skill capsule (outside quotes/code) needs its own turn.
+  // Steering stays locked to Queue until the server explicitly confirms
+  // `canSteerWhileRunning === true` for this turn.
+  const canChooseRunMode = sendsWhileRunning && canSteerWhileRunning === true && !hasSkillRef;
+  const primaryQueues = sendsWhileRunning && (!canChooseRunMode || queueByDefault);
+  const modeLabel = primaryQueues ? t(($) => $.input.queue) : t(($) => $.input.steer);
+  const steerLabel = tIssues(($) => $.comment.recipient_steer);
+  const afterRunLabel = tIssues(($) => $.comment.recipient_after_run);
+  const alternateLabel = canChooseRunMode ? (primaryQueues ? steerLabel : afterRunLabel) : null;
+  const forcedQueueReason = sendsWhileRunning && !canChooseRunMode
+    ? hasSkillRef
+      ? t(($) => $.input.run_mode_queue_reason_skill)
+      : t(($) => $.input.run_mode_queue_reason_unsupported)
+    : null;
+  const submitAlternate = useCallback(() => {
+    if (!canChooseRunMode) return;
+    submitModeOverrideRef.current = primaryQueues ? "steer" : "after_run";
+    void submit().finally(() => {
+      submitModeOverrideRef.current = null;
+    });
+  }, [canChooseRunMode, primaryQueues, submit]);
+  // The send button's context menu (right-click, Ctrl+click, touch long-press,
+  // or the Menu key / Shift+F10 on the focused button) sends this one message
+  // in the other mode.
+  const sendButtonRef = useRef<HTMLDivElement>(null);
+  const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const canOfferAlternate = canChooseRunMode && !hasNothingToSend && !submitting && !gate.uploading;
+  if (sendMenuOpen && !canOfferAlternate) setSendMenuOpen(false);
   const voice = useComposerVoice({
     insert: (text) => editorRef.current?.insertText(text) ?? false,
     submit: canSubmitNow ? () => void submit() : undefined,
@@ -770,7 +975,7 @@ export function ChatInput({
           // composer without a definite height (percentage max-height would
           // then resolve to none).
           CHAT_COLUMN,
-          "relative flex min-h-16 max-h-96 flex-col rounded-lg border border-surface-border bg-surface pb-9 transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-2 focus-within:ring-ring/20",
+          "relative flex min-h-16 max-h-96 flex-col rounded-lg border border-surface-border bg-surface transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-2 focus-within:ring-ring/20",
           // Visual + interaction lock when there's no agent. We don't
           // toggle ContentEditor's editable mode (Tiptap can't switch
           // cleanly post-mount, and the prop has been removed); instead
@@ -795,13 +1000,6 @@ export function ChatInput({
           togglePageContext();
         }}
       >
-        {showRunHint && (
-          <p role="status" className={cn("px-3 pt-2 text-caption", willSteer ? "text-brand" : "text-muted-foreground")}>
-            {willSteer
-              ? tIssues(($) => $.comment.recipient_steer)
-              : tIssues(($) => $.comment.recipient_after_run)}
-          </p>
-        )}
         {annotationDraftKey && annotations.length > 0 && (
           <div className="px-3 pt-2">
             <ReplyAnnotations draftKey={annotationDraftKey} annotations={annotations} disabled={submitting}
@@ -823,7 +1021,7 @@ export function ChatInput({
                 type="button"
                 onClick={() => setAttachedPageKey(null)}
                 aria-label={t(($) => $.input.page_context_remove)}
-                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
               >
                 <X aria-hidden className="size-3" />
               </button>
@@ -878,14 +1076,25 @@ export function ChatInput({
               commitDraft(editorDraftKeyRef.current, md);
             }}
             onSubmit={submit}
+            onAlternateSubmit={canChooseRunMode ? submitAlternate : undefined}
             onUploadFile={uploadEnabled ? handleUpload : undefined}
             pasteAsFileThreshold={PASTE_AS_FILE_THRESHOLD}
             onUploadingChange={uploadGate.onUploadingChange}
+            onUploadPlaceholdersChange={(uploadIds) => {
+              const key = editorDraftKeyRef.current;
+              const seen = uploadPlaceholdersRef.current.get(key)?.seen ?? new Set<string>();
+              for (const id of uploadIds) seen.add(id);
+              uploadPlaceholdersRef.current.set(key, { seen, present: new Set(uploadIds) });
+            }}
             attachments={draftAttachments}
             debounceMs={100}
             mentionMode={contextItems ? "context" : "default"}
             mentionContextItems={contextItems}
-            enableSlashCommands
+            enableSlashCommands={slashSkills !== undefined}
+            slashCommandMode="blocks"
+            disableSkills={slashSkills === undefined}
+            skillPickerMode="execute"
+            slashSkills={slashSkills}
             // The bubble menu carries the only affordance that can strip
             // formatting — "Normal text" (setParagraph) plus the mark/list
             // toggles. Once a `# ` input rule or a Markdown/HTML paste turns a
@@ -905,83 +1114,190 @@ export function ChatInput({
             className="mx-2 mb-1"
           />
         )}
-        {voice.showStrip && (
-          <div className="absolute inset-x-1.5 bottom-1 flex items-center">
-            <VoiceStrip voice={voice} />
-          </div>
-        )}
-        {!voice.showStrip && (uploadEnabled || projectSelectionEnabled || leftAdornment) && (
-          <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1">
-            {(uploadEnabled || projectSelectionEnabled) && (
-              <ChatAddMenu
-                onSelectFile={uploadEnabled
-                  ? (file) => editorRef.current?.uploadFile(file)
-                  : undefined}
-                projects={projects}
-                projectId={projectId}
-                onSelectProject={projectSelectionEnabled ? onProjectChange : undefined}
-                projectContextUnsupported={projectContextUnsupported}
-              />
+        <div className="relative flex items-center justify-between gap-1 px-1.5 pb-1.5 pt-0.5">
+          <ChatInputVoiceOverlay voice={voice} />
+          <div
+            aria-hidden={voice.showStrip || undefined}
+            inert={voice.showStrip}
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-1 overflow-hidden transition-opacity duration-150 motion-reduce:transition-none",
+              voice.showStrip && "pointer-events-none opacity-0",
             )}
-            {leftAdornment}
+          >
+            {(uploadEnabled || projectSelectionEnabled) && (
+              <div className="shrink-0">
+                <ChatAddMenu
+                  onSelectFile={uploadEnabled
+                    ? (file) => editorRef.current?.uploadFile(file)
+                    : undefined}
+                  projects={projects}
+                  projectId={projectId}
+                  onSelectProject={projectSelectionEnabled ? onProjectChange : undefined}
+                  projectContextUnsupported={projectContextUnsupported}
+                />
+              </div>
+            )}
+            {leftAdornment && (
+              <div className="flex min-w-12 max-w-max basis-12 grow shrink-0 items-center overflow-hidden">
+                {leftAdornment}
+              </div>
+            )}
           </div>
-        )}
-        <div className={cn("absolute bottom-1 right-1.5 flex items-center gap-1", voice.showStrip && "hidden")}>
-          <VoiceMicButton voice={voice} />
-          {pageContext && (
-            <IconButton
-              type="button"
-              aria-pressed={!!attachedPage}
-              onClick={togglePageContext}
-              label={t(($) => $.input.page_context_add)}
-              shortcut={<ShortcutKeycaps shortcut={PAGE_CONTEXT_SHORTCUT} decorative />}
-              className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+          <div
+            aria-hidden={voice.showStrip || undefined}
+            inert={voice.showStrip}
+            className={cn(
+              "flex shrink-0 items-center gap-1 transition-opacity duration-150 motion-reduce:transition-none",
+              voice.showStrip && "pointer-events-none opacity-0",
+            )}
+          >
+            <VoiceMicButton voice={voice} />
+            {pageContext && (
+              <IconButton
+                type="button"
+                aria-pressed={!!attachedPage}
+                onClick={togglePageContext}
+                label={t(($) => $.input.page_context_add)}
+                shortcut={<ShortcutKeycaps shortcut={PAGE_CONTEXT_SHORTCUT} decorative />}
+                className="text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+              >
+                <Scan />
+              </IconButton>
+            )}
+            <ContextMenu
+              open={sendMenuOpen}
+              onOpenChange={setSendMenuOpen}
+              disabled={!canOfferAlternate}
             >
-              <Scan />
-            </IconButton>
-          )}
-          <SubmitButton
-            onClick={submit}
-            disabled={hasNothingToSend || submitting || !!disabled || !!noAgent}
-            loading={submitting}
-            busy={gate.uploading}
-            // Queue-capable runs reuse this one action slot: an empty composer
-            // offers Stop, while live content swaps it to Send. Older
-            // servers cannot accept follow-ups, so they remain stop-only. An
-            // upload blocks submit, so it also falls back to Stop rather than
-            // removing chat's only cancellation path; the attachment node
-            // remains the visible upload-progress surface in the editor.
-            running={
-              !!isRunning &&
-              (!allowSubmitWhileRunning || hasNothingToSend || gate.uploading)
-            }
-            onStop={onStop}
-            // While blocked, the placeholder copy is exactly the reason.
-            disabledReason={gate.uploading
-              ? tEditor(($) => $.upload.in_progress)
-              : disabled || noAgent
-                ? placeholder
-                : undefined}
-            tooltip={isRunning
-              ? t(($) => $.input.send_tooltip)
-              : sendShortcut
-                ? (
-                  <>
-                    {t(($) => $.input.send_tooltip)}
-                    <ShortcutKeycaps shortcut={sendShortcut} decorative />
-                  </>
-                )
-                : t(($) => $.input.send_tooltip)}
-            ariaLabel={gate.uploading
-              ? tEditor(($) => $.upload.in_progress)
-              : t(($) => $.input.send_tooltip)}
-            stopTooltip={t(($) => $.input.stop_tooltip)}
-            stopAriaLabel={t(($) => $.input.stop_tooltip)}
-          />
+              <ContextMenuTrigger
+                ref={sendButtonRef}
+                render={<span />}
+                data-slot="chat-send-button"
+                className="inline-flex"
+              >
+                <SubmitButton
+                  onClick={submit}
+                  disabled={hasNothingToSend || submitting || !!disabled || !!noAgent}
+                  loading={submitting}
+                  busy={gate.uploading}
+                  sendLabel={sendsWhileRunning ? modeLabel : undefined}
+                  sendIcon={primaryQueues ? <ListEnd /> : undefined}
+                  // Queue-capable runs reuse this one action slot: an empty composer
+                  // offers Stop, while live content swaps it to Send. Older
+                  // servers cannot accept follow-ups, so they remain stop-only. An
+                  // upload blocks submit, so it also falls back to Stop rather than
+                  // removing chat's only cancellation path; the attachment node
+                  // remains the visible upload-progress surface in the editor.
+                  running={
+                    !!isRunning &&
+                    (!allowSubmitWhileRunning || hasNothingToSend || gate.uploading)
+                  }
+                  onStop={onStop}
+                  // While blocked, the placeholder copy is exactly the reason.
+                  disabledReason={gate.uploading
+                    ? tEditor(($) => $.upload.in_progress)
+                    : disabled || noAgent
+                      ? placeholder
+                      : undefined}
+                  tooltip={(() => {
+                    const label = sendsWhileRunning
+                      ? (primaryQueues ? afterRunLabel : steerLabel)
+                      : t(($) => $.input.send_tooltip);
+                    if (!alternateLabel && !forcedQueueReason) {
+                      return sendShortcut ? (
+                        <>
+                          {label}
+                          <ShortcutKeycaps shortcut={sendShortcut} decorative />
+                        </>
+                      ) : label;
+                    }
+                    return (
+                      <span className="flex max-w-64 flex-col gap-0.5">
+                        <span className="flex items-center justify-between gap-3">
+                          <span>{label}</span>
+                          {sendShortcut && <ShortcutKeycaps shortcut={sendShortcut} decorative />}
+                        </span>
+                        {alternateLabel && (
+                          <span className="flex items-center justify-between gap-3 opacity-70">
+                            <span>{alternateLabel}</span>
+                            {altSendShortcut && <ShortcutKeycaps shortcut={altSendShortcut} decorative />}
+                          </span>
+                        )}
+                        {forcedQueueReason && (
+                          <span className="text-micro opacity-80">{forcedQueueReason}</span>
+                        )}
+                      </span>
+                    );
+                  })()}
+                  ariaLabel={gate.uploading
+                    ? tEditor(($) => $.upload.in_progress)
+                    : primaryQueues
+                      ? t(($) => $.input.queue_send_tooltip)
+                      : sendsWhileRunning ? modeLabel : t(($) => $.input.send_tooltip)}
+                  stopTooltip={t(($) => $.input.stop_tooltip)}
+                  stopAriaLabel={t(($) => $.input.stop_tooltip)}
+                />
+              </ContextMenuTrigger>
+              {canChooseRunMode && (
+                <ContextMenuContent
+                  anchor={sendButtonRef}
+                  side="top"
+                  align="end"
+                  sideOffset={6}
+                  alignOffset={0}
+                  className="w-auto"
+                  // The menu has no focusable trigger of its own: hand the
+                  // caret back to the draft so typing continues right away.
+                  finalFocus={() =>
+                    editorAreaRef.current?.querySelector<HTMLElement>('[contenteditable="true"]') ?? true}
+                >
+                  <ContextMenuItem
+                    onClick={() => {
+                      setSendMenuOpen(false);
+                      submitAlternate();
+                    }}
+                  >
+                    {primaryQueues ? <ArrowUp /> : <ListEnd />}
+                    {alternateLabel}
+                    {altSendShortcut && (
+                      <ContextMenuShortcut className="pl-4">
+                        <ShortcutKeycaps shortcut={altSendShortcut} decorative />
+                      </ContextMenuShortcut>
+                    )}
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              )}
+            </ContextMenu>
+          </div>
         </div>
         {uploadEnabled && isDragOver && <FileDropOverlay />}
       </div>
     </div>
     </>
+  );
+}
+
+function ChatInputVoiceOverlay({ voice }: { voice: ComposerVoice }) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {voice.showStrip && (
+        <motion.div
+          key="voice-strip"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{
+            opacity: 1,
+            transition: { duration: reduceMotion ? 0 : UI_MOTION_DURATION.fast, ease: UI_EASE_OUT },
+          }}
+          exit={{
+            opacity: 0,
+            transition: { duration: reduceMotion ? 0 : UI_MOTION_DURATION.micro, ease: UI_EASE_IN },
+          }}
+          className="absolute inset-x-1.5 inset-y-0 z-10 flex items-center pb-1.5 pt-0.5"
+        >
+          <VoiceStrip voice={voice} />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -109,9 +109,9 @@ describe("PinnedSection", () => {
       data: { identifier: "MUL-123", title: "Keep this pin", status: "todo" },
       error: null,
     };
-    // The issue route rewrites the pin's UUID URL to the identifier form.
     renderWithI18n(<Harness pathname="/acme/issues/MUL-123" currentIssueId="issue-1" />);
     const row = (await screen.findByText("Keep this pin")).closest("a");
+    expect(row).toHaveAttribute("href", "/acme/issues/MUL-123");
     expect(row).toHaveAttribute("aria-current", "page");
     expect(screen.queryByText("MUL-123 Keep this pin")).toBeNull();
     expect(activePinnedRoute).toBe(true);
@@ -141,14 +141,22 @@ describe("PinnedSection", () => {
       error: null,
     };
     renderWithI18n(<Harness pathname="/acme/issues/MUL-6" currentIssueId="issue-6" />);
-    const lastPin = () => document.querySelector('a[href="/acme/issues/issue-6"]');
+    const lastPin = () => document.querySelectorAll("a")[5] ?? null;
 
     expect(lastPin()).toBeNull();
     expect(activePinnedRoute).toBe(false);
+    expect(screen.getByRole("button", { name: "Show 1 more..." }).parentElement).not.toHaveAttribute(
+      "data-slot",
+      "panel-sticky-collapse",
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 more…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more..." }));
     expect(lastPin()).toHaveAttribute("aria-current", "page");
     expect(activePinnedRoute).toBe(true);
+    expect(screen.getByRole("button", { name: "Show fewer" }).parentElement).toHaveAttribute(
+      "data-slot",
+      "panel-sticky-collapse",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(lastPin()).toBeNull();
@@ -167,9 +175,9 @@ describe("PinnedSection", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Pinned" }));
     expect(useSidebarTreeStore.getState().pinnedCollapsed).toBe(true);
-    expect(screen.queryByText("Keep this pin")).toBeNull();
     expect(screen.getByRole("button", { name: "Pinned" })).toHaveAttribute("aria-expanded", "false");
     expect(activePinnedRoute).toBe(false);
+    await waitFor(() => expect(screen.queryByText("Keep this pin")).toBeNull());
   });
 
   it("shows a pinned project's chosen icon, keeping the folder when it has none", async () => {

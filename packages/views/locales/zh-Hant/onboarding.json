@@ -24,7 +24,7 @@
     "skip_existing": "我已經用過了",
     "illustration": {
       "card1_actor_name": "你",
-      "card1_actor_initial": "N",
+      "card1_actor_initial": "你",
       "card1_body_prefix": " 能不能起草一篇簡短的釋出文？參考 ",
       "card1_body_suffix": " 的訪談結論。",
       "card1_mention_content": "@內容 AI 代理",
@@ -216,7 +216,7 @@
   },
   "errors": {
     "skip_failed": "完成上手引導失敗",
-    "guide_failed": "執行時引導任務沒有建立成功，請重試。",
+    "guide_failed": "無法建立設定指南，請重試。",
     "mika_setup_failed": "無法啟動 Mika 工作區"
   },
   "mika_intro": {
