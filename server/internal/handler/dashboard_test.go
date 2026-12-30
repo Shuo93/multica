@@ -453,7 +453,7 @@ func TestDashboardUsageDailyBucketsByViewerTimezone(t *testing.T) {
 			$1, $2, $3, NULL, 'tz-bucket-test', 'tz-bucket-model',
 			999, 0, 0, 0, 1
 		)
-		ON CONFLICT ON CONSTRAINT uq_task_usage_hourly_key DO UPDATE
+		ON CONFLICT (bucket_hour, workspace_id, runtime_id, agent_id, project_id, squad_id, provider, model) DO UPDATE
 			SET input_tokens = EXCLUDED.input_tokens
 		RETURNING bucket_hour
 	`, testWorkspaceID, runtimeID, agentID).Scan(&bucketHour)
@@ -1171,18 +1171,18 @@ func TestDashboardRollupReattributesOnLinkTaskToIssue(t *testing.T) {
 	}
 }
 
-// TestPruneTaskUsageHourlyDirty covers the dirty-queue TTL. Both the RFC
-// (§7.1) and the rollup-pipeline migration call this THE most-easily-missed correctness
-// requirement of the hourly pipeline: without the prune, a row that escapes
-// the per-tick drain (crash mid-tick, worker paused during an incident)
-// pins its bucket's recompute forever and the queue grows unbounded.
+// TestPruneTaskUsageHourlyDirty covers the dirty-queue TTL helper. The rollup
+// tick no longer calls it (MUL-11713): it deleted queue rows whose hours had
+// not been recomputed. A queue row now leaves the queue only with its hour's
+// recompute; internal/scheduler's TestRollupTaskUsageHourlyKeepsAgedQueueRows
+// covers that.
 func TestPruneTaskUsageHourlyDirty(t *testing.T) {
 	if testHandler == nil {
 		t.Skip("database not available")
 	}
-	// This test calls rollup_task_usage_hourly(), which advances the shared
-	// watermark as a side effect; serialise so it does not perturb another
-	// package's rollup test (MUL-3980).
+	// The prune deletes every aged queue row in the database, including the
+	// backdated ones another package's rollup test is draining; serialise with
+	// those tests (MUL-3980).
 	lockRollupSingleton(t)
 	ctx := context.Background()
 
@@ -1233,14 +1233,6 @@ func TestPruneTaskUsageHourlyDirty(t *testing.T) {
 	dbfx.Exec(t, `SELECT prune_task_usage_hourly_dirty(interval '12 hours')`)
 	if got := countModel("fresh-row"); got != 0 {
 		t.Errorf("12h-retention prune: expected fresh row deleted, still %d present", got)
-	}
-
-	// The cron entry folds the prune in so operators do
-	// not need a second scheduled job. A single tick must drop a stale row.
-	seed("cron-fold-row", "9 days")
-	dbfx.Exec(t, `SELECT rollup_task_usage_hourly()`)
-	if got := countModel("cron-fold-row"); got != 0 {
-		t.Errorf("cron entry did not fold in the prune: stale row still present (%d)", got)
 	}
 }
 
@@ -1746,7 +1738,7 @@ func TestDashboardPerAgentRollupsUseExactWindow(t *testing.T) {
 			$1, $2, $3, NULL, $4, $5,
 			7777, 0, 0, 0, 1
 		)
-		ON CONFLICT ON CONSTRAINT uq_task_usage_hourly_key DO UPDATE
+		ON CONFLICT (bucket_hour, workspace_id, runtime_id, agent_id, project_id, squad_id, provider, model) DO UPDATE
 			SET input_tokens = EXCLUDED.input_tokens
 	`, testWorkspaceID, runtimeID, agentID, windowProvider, windowModel)
 

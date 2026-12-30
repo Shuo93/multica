@@ -24,7 +24,7 @@
     "skip_existing": "Я уже делал(а) это раньше",
     "illustration": {
       "card1_actor_name": "Вы",
-      "card1_actor_initial": "N",
+      "card1_actor_initial": "В",
       "card1_body_prefix": " можешь набросать короткий пост о запуске? Возьми материал из ",
       "card1_body_suffix": " по результатам интервью.",
       "card1_mention_content": "@Content Agent",
@@ -222,7 +222,7 @@
   },
   "errors": {
     "skip_failed": "Не удалось завершить настройку",
-    "guide_failed": "Не удалось создать руководство по среде выполнения. Попробуйте ещё раз.",
+    "guide_failed": "Не удалось создать руководство по настройке. Попробуйте ещё раз.",
     "mika_setup_failed": "Не удалось запустить рабочее пространство Mika"
   },
   "mika_intro": {

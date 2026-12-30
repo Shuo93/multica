@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, Loader2 } from "@multica/ui/icons";
+import { AnimatedHeight } from "@multica/ui/components/ui/animated-height";
 import { Button } from "@multica/ui/components/ui/button";
 import {
   Dialog,
@@ -138,7 +139,7 @@ export function StepPlatformFork({
           disabled={skipping}
           onClick={handleSkip}
         >
-          {skipping && <Loader2 className="h-4 w-4 animate-spin" />}
+          {skipping && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
           {t(($) => $.step_runtime.skip)}
         </Button>
       </StepFooter>
@@ -267,29 +268,31 @@ function CliInstallDialog({
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-2">
           {cliInstructions}
 
-          {hasRuntimes ? (
-            <>
-              <div className="flex items-center gap-2 pt-1 text-body">
-                <div className="h-2 w-2 rounded-full bg-success" />
-                <span className="font-medium">
-                  {t(($) => $.step_platform.runtimes_connected, { count: countRuntimeMachines(runtimes) })}
-                </span>
-              </div>
-              {/* Cap the runtime list at ~4 rows visible, scroll the rest.
-                  Keeps the commands above always reachable even when
-                  a user has many machines registered. */}
-              <MikaRuntimeChoice
-                workspaceSlug={workspaceSlug}
-                layout="list"
-                runtimes={runtimes}
-                value={choice}
-                onChange={onChoiceChange}
-                disabled={connecting}
-              />
-            </>
-          ) : (
-            <CliWaitingStatus dialogOpen={open} />
-          )}
+          <AnimatedHeight className="shrink-0" contentClassName="flex flex-col gap-4">
+            {hasRuntimes ? (
+              <>
+                <div className="flex items-center gap-2 pt-1 text-body">
+                  <div className="h-2 w-2 rounded-full bg-success" />
+                  <span className="font-medium">
+                    {t(($) => $.step_platform.runtimes_connected, { count: countRuntimeMachines(runtimes) })}
+                  </span>
+                </div>
+                {/* Cap the runtime list at ~4 rows visible, scroll the rest.
+                    Keeps the commands above always reachable even when
+                    a user has many machines registered. */}
+                <MikaRuntimeChoice
+                  workspaceSlug={workspaceSlug}
+                  layout="list"
+                  runtimes={runtimes}
+                  value={choice}
+                  onChange={onChoiceChange}
+                  disabled={connecting}
+                />
+              </>
+            ) : (
+              <CliWaitingStatus dialogOpen={open} />
+            )}
+          </AnimatedHeight>
         </div>
 
         <DialogFooter className="flex items-center justify-between gap-3 sm:justify-between">
@@ -309,7 +312,7 @@ function CliInstallDialog({
               {t(($) => $.common.cancel)}
             </Button>
             <Button disabled={!canConnect || connecting} onClick={onConnect}>
-              {connecting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {connecting && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
               {t(($) => $.step_runtime.continue)}
               <ArrowRight className="h-4 w-4" />
             </Button>
@@ -393,7 +396,7 @@ function CliWaitingStatus({ dialogOpen }: { dialogOpen: boolean }) {
             this is the visual confirmation that "we're listening". */}
         <span
           aria-hidden
-          className="inline-block size-2 shrink-0 rounded-full bg-success animate-pulse"
+          className="inline-block size-2 shrink-0 rounded-full bg-success animate-pulse motion-reduce:animate-none"
         />
         <span className="font-medium text-foreground">
           {t(($) => $.step_platform.live_listening)}

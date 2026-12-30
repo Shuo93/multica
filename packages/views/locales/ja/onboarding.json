@@ -24,7 +24,7 @@
     "skip_existing": "以前にやったことがあります",
     "illustration": {
       "card1_actor_name": "あなた",
-      "card1_actor_initial": "N",
+      "card1_actor_initial": "あ",
       "card1_body_prefix": " 短いローンチ投稿の下書きをお願いできますか? ",
       "card1_body_suffix": " のインタビュー結果を参考にしてください。",
       "card1_mention_content": "@コンテンツエージェント",
@@ -216,7 +216,7 @@
   },
   "errors": {
     "skip_failed": "オンボーディングを完了できませんでした",
-    "guide_failed": "ランタイム案内のタスクを作成できませんでした。もう一度お試しください。",
+    "guide_failed": "セットアップガイドを作成できませんでした。もう一度お試しください。",
     "mika_setup_failed": "Mika ワークスペースを開始できませんでした"
   },
   "mika_intro": {

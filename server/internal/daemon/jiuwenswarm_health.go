@@ -97,6 +97,7 @@ func (d *Daemon) heartbeatRequest(runtimeID string) protocol.DaemonHeartbeatRequ
 	health := d.jiuwenSwarmGatewayHealth[runtimeID]
 	d.mu.Unlock()
 	return protocol.DaemonHeartbeatRequestPayload{
-		RuntimeID: runtimeID, SupportsBatchImport: true, SupportsQueuedUpdate: true, GatewayHealth: health,
+		RestartInstance: d.restartInstance(),
+		RuntimeID:       runtimeID, SupportsBatchImport: true, SupportsQueuedUpdate: true, GatewayHealth: health,
 	}
 }
